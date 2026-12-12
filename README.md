@@ -283,6 +283,82 @@ For route 1, for example:
 { "FN_API_BASE_URL": "https://your-proxy.example", "FN_API_AUTH": "none" }
 ```
 
+Release builds are signed with your key when `android/key.properties` exists
+(git-ignored), and with the debug key otherwise. See "Signing" below.
+
+### Release builds on GitHub
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) builds a
+release APK on GitHub Actions. Before building, it runs the analyzer and the
+tests.
+
+- **Publish a release:** push a version tag. The workflow builds
+  `fn-invoice-verifier-1.2.3.apk` with a SHA-256 checksum and attaches both to
+  a GitHub Release named after the tag.
+
+  ```sh
+  git tag v1.2.3
+  git push origin v1.2.3
+  ```
+
+  The tag sets the version name (`1.2.3`), and the workflow's run number sets
+  the version code, so every build can install over the previous one.
+- **Build without publishing:** Actions → Release APK → Run workflow. The APK
+  is attached to the run as an artifact for 30 days; the version name comes
+  from `pubspec.yaml`.
+
+The APK is public, because the repository is public. The workflow therefore
+**never builds a token into it**: `FN_API_DEV_TOKEN` is not used. Until a
+production route exists, a release APK runs but every scan ends on **App not
+authorised**. The workflow warns about this and marks the release as a
+pre-release.
+
+**API connection.** Set these as repository *variables*, not secrets (Settings
+→ Secrets and variables → Actions → Variables):
+
+| Variable | Value |
+|---|---|
+| `FN_API_BASE_URL` | Your proxy's URL ([route 1](#routes-to-production-one-is-needed)) |
+| `FN_API_AUTH` | `none` |
+
+**Signing.** Without signing secrets, the APK is signed with a throwaway debug
+key. Android accepts it for testing, but Google Play doesn't, and phones won't
+accept a properly signed version as an update to it. The workflow warns about
+this and marks the release as a pre-release. To sign with your own key:
+
+1. Create an upload key once, and keep the file and passwords safe. If you
+   lose them, you can't publish updates signed with that key.
+
+   ```sh
+   keytool -genkeypair -v -keystore upload-keystore.jks -storetype JKS \
+     -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   ```
+
+2. Add these repository *secrets* (Settings → Secrets and variables → Actions
+   → Secrets):
+
+   | Secret | Value |
+   |---|---|
+   | `ANDROID_KEYSTORE_BASE64` | The keystore file, base64-encoded: `base64 -w0 upload-keystore.jks` (Linux) or `[Convert]::ToBase64String([IO.File]::ReadAllBytes("upload-keystore.jks"))` (PowerShell) |
+   | `ANDROID_KEYSTORE_PASSWORD` | The keystore password |
+   | `ANDROID_KEY_ALIAS` | `upload` (the alias above) |
+   | `ANDROID_KEY_PASSWORD` | The key password |
+
+To sign locally, put the same values in `android/key.properties`:
+
+```properties
+storeFile=upload-keystore.jks
+storePassword=…
+keyAlias=upload
+keyPassword=…
+```
+
+`storeFile` is relative to `android/app/`.
+
+Before publishing to Google Play, also replace the placeholder application ID
+`com.example.fn_invoice_verifier` in `android/app/build.gradle.kts`: it can't
+be changed after the first upload.
+
 ## Project structure
 
 ```
