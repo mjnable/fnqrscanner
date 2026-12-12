@@ -1,5 +1,7 @@
 # FN Invoice Verifier
 
+[![CI](https://github.com/mjnable/fnqrscanner/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mjnable/fnqrscanner/actions/workflows/ci.yml)
+
 A Flutter app that scans the QR code printed on a DRC normalised (electronic)
 invoice and verifies it with [FN Reader API](https://fnreaderapi.com).
 
