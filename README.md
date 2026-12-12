@@ -258,6 +258,11 @@ The tests cover:
 
 No network or camera is used.
 
+GitHub Actions runs `flutter analyze` and `flutter test` on every push to
+`main` and on every pull request
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). It uses the Flutter
+version pinned in that file; update it there when you upgrade Flutter.
+
 ## Build
 
 ```sh
