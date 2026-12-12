@@ -1,0 +1,272 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../state/verification_controller.dart';
+import '../verification/verification_outcome.dart';
+import 'invoice_details_view.dart';
+import 'strings.dart';
+
+/// Shows one [VerificationOutcome]: what it means, the invoice details when
+/// verified, and the next actions.
+class ResultView extends StatelessWidget {
+  const ResultView({
+    super.key,
+    required this.outcome,
+    required this.controller,
+    required this.onScanAnother,
+  });
+
+  final VerificationOutcome outcome;
+  final VerificationController controller;
+  final VoidCallback onScanAnother;
+
+  @override
+  Widget build(BuildContext context) {
+    final outcome = this.outcome;
+    final look = _ResultLook.of(outcome, Theme.of(context));
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _ResultBanner(look: look),
+        if (outcome is InvoiceNotVerified && outcome.registryMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _LabelledText(
+              label: S.registryMessage,
+              text: outcome.registryMessage!,
+            ),
+          ),
+        if (outcome is InvoiceVerified)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: InvoiceDetailsView(invoice: outcome.invoice),
+          ),
+        if (kDebugMode) _Diagnostics(outcome: outcome),
+        const SizedBox(height: 24),
+        if (controller.canRetry) ...[
+          _RetryButton(controller: controller),
+          const SizedBox(height: 12),
+        ],
+        FilledButton.tonalIcon(
+          onPressed: onScanAnother,
+          icon: const Icon(Icons.qr_code_scanner),
+          label: const Text(S.scanAnother),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
+/// Colour, icon and words for each kind of outcome. The four kinds look
+/// clearly different; only "verified" uses green, and nothing uses the red
+/// of "forged".
+class _ResultLook {
+  const _ResultLook(this.icon, this.color, this.onColor, this.title, this.body);
+
+  final IconData icon;
+  final Color color;
+  final Color onColor;
+  final String title;
+  final String body;
+
+  static _ResultLook of(VerificationOutcome outcome, ThemeData theme) {
+    final dark = theme.brightness == Brightness.dark;
+    final green = dark ? const Color(0xFF2E7D32) : const Color(0xFF1B5E20);
+    final amber = dark ? const Color(0xFFB26A00) : const Color(0xFF8A4B00);
+    final blue = dark ? const Color(0xFF1565C0) : const Color(0xFF0D47A1);
+    final grey = dark ? const Color(0xFF546E7A) : const Color(0xFF455A64);
+
+    return switch (outcome) {
+      InvoiceVerified(:final hasDetails) => _ResultLook(
+          Icons.verified,
+          green,
+          Colors.white,
+          S.verifiedTitle,
+          hasDetails ? S.verifiedBody : S.foundBody,
+        ),
+      InvoiceNotVerified(reason: NotVerifiedReason.notInRegistry) =>
+        _ResultLook(
+          Icons.search_off,
+          amber,
+          Colors.white,
+          S.notVerifiedTitle,
+          S.notInRegistryBody,
+        ),
+      InvoiceNotVerified(reason: NotVerifiedReason.notAnInvoiceCode) =>
+        _ResultLook(
+          Icons.qr_code_2,
+          amber,
+          Colors.white,
+          S.notAnInvoiceCodeTitle,
+          S.notAnInvoiceCodeBody,
+        ),
+      VerificationUnavailable() => _ResultLook(
+          Icons.cloud_off,
+          blue,
+          Colors.white,
+          S.unavailableTitle,
+          S.unavailableBody,
+        ),
+      VerificationFailed(:final problem) => switch (problem) {
+          TechnicalProblem.noConnection => _ResultLook(Icons.wifi_off, grey,
+              Colors.white, S.noConnectionTitle, S.noConnectionBody),
+          TechnicalProblem.timeout => _ResultLook(Icons.timer_off, grey,
+              Colors.white, S.timeoutTitle, S.timeoutBody),
+          TechnicalProblem.rateLimited => _ResultLook(Icons.hourglass_top,
+              grey, Colors.white, S.rateLimitedTitle, S.rateLimitedBody),
+          TechnicalProblem.server => _ResultLook(Icons.error_outline, grey,
+              Colors.white, S.serverTitle, S.serverBody),
+          TechnicalProblem.authentication => _ResultLook(Icons.lock_outline,
+              grey, Colors.white, S.authenticationTitle, S.authenticationBody),
+          TechnicalProblem.unexpected => _ResultLook(Icons.error_outline,
+              grey, Colors.white, S.unexpectedTitle, S.unexpectedBody),
+        },
+    };
+  }
+}
+
+class _ResultBanner extends StatelessWidget {
+  const _ResultBanner({required this.look});
+
+  final _ResultLook look;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Card(
+        color: look.color,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              Icon(look.icon, size: 72, color: look.onColor),
+              const SizedBox(height: 16),
+              Text(
+                look.title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall
+                    ?.copyWith(color: look.onColor, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                look.body,
+                textAlign: TextAlign.center,
+                style:
+                    theme.textTheme.bodyLarge?.copyWith(color: look.onColor),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LabelledText extends StatelessWidget {
+  const _LabelledText({required this.label, required this.text});
+
+  final String label;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: theme.textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Text(text),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Status and error codes, for developers. Shown in debug builds only.
+class _Diagnostics extends StatelessWidget {
+  const _Diagnostics({required this.outcome});
+
+  final VerificationOutcome outcome;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = switch (outcome) {
+      VerificationUnavailable(:final diagnostic) => diagnostic,
+      VerificationFailed(:final diagnostic) => diagnostic,
+      _ => null,
+    };
+    if (text == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: ExpansionTile(
+        title: const Text(S.diagnostics),
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: SelectableText(
+              text,
+              style: const TextStyle(fontFamily: 'monospace'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Try again", disabled with a countdown while the API's Retry-After runs.
+class _RetryButton extends StatefulWidget {
+  const _RetryButton({required this.controller});
+
+  final VerificationController controller;
+
+  @override
+  State<_RetryButton> createState() => _RetryButtonState();
+}
+
+class _RetryButtonState extends State<_RetryButton> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.controller.retryWait > Duration.zero) {
+      _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (widget.controller.retryWait == Duration.zero) _ticker?.cancel();
+        setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wait = widget.controller.retryWait;
+    final waiting = wait > Duration.zero;
+    // Round up so the button never says "0 s" while still disabled.
+    final seconds = (wait.inMilliseconds / 1000).ceil();
+    return FilledButton.icon(
+      onPressed: waiting ? null : () => unawaited(widget.controller.retry()),
+      icon: const Icon(Icons.refresh),
+      label: Text(waiting ? S.retryIn(seconds) : S.retry),
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+    );
+  }
+}

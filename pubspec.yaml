@@ -1,0 +1,25 @@
+name: fn_invoice_verifier
+description: Scan the QR code of a DRC normalised invoice and verify it with FN Reader API.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Material widgets (moved out of the Flutter SDK in Flutter 3.47).
+  material_ui: ^1.1.0
+  # HTTP client for FN Reader API (http/testing.dart is also used by the tests).
+  http: ^1.2.2
+  # Camera preview and QR decoding; also requests the camera permission.
+  mobile_scanner: ^7.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

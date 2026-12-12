@@ -1,0 +1,90 @@
+import '../models/invoice.dart';
+
+/// What a verification attempt established. The UI shows one screen per kind.
+sealed class VerificationOutcome {
+  const VerificationOutcome();
+
+  /// Whether sending the same QR code again could give a different answer.
+  bool get isRetryable;
+
+  /// When set, the API asked us to wait this long before retrying.
+  Duration? get retryAfter => null;
+}
+
+/// The registry knows the invoice.
+final class InvoiceVerified extends VerificationOutcome {
+  const InvoiceVerified(this.invoice);
+
+  final Invoice invoice;
+
+  /// False when the registry confirmed the invoice but returned no details
+  /// (`status: found`).
+  bool get hasDetails => invoice.attributes.status == InvoiceStatus.verified;
+
+  @override
+  bool get isRetryable => false;
+}
+
+enum NotVerifiedReason {
+  /// The registry answered and does not know this invoice.
+  notInRegistry,
+
+  /// The scanned QR code is not a DRC normalised invoice code (`invalid-qr`).
+  notAnInvoiceCode,
+}
+
+/// The invoice could not be verified. Not a verdict of forgery.
+final class InvoiceNotVerified extends VerificationOutcome {
+  const InvoiceNotVerified(this.reason, {this.registryMessage});
+
+  final NotVerifiedReason reason;
+
+  /// SYGDEF's own message, when it gave one.
+  final String? registryMessage;
+
+  @override
+  bool get isRetryable => false;
+}
+
+/// The registry (SYGDEF) could not be reached: nothing is known about the
+/// invoice, so it must never be shown as invalid.
+final class VerificationUnavailable extends VerificationOutcome {
+  const VerificationUnavailable({this.retryAfter, required this.diagnostic});
+
+  @override
+  final Duration? retryAfter;
+  final String diagnostic;
+
+  @override
+  bool get isRetryable => true;
+}
+
+enum TechnicalProblem {
+  noConnection,
+  timeout,
+  rateLimited,
+  server,
+  authentication,
+  unexpected,
+}
+
+/// The check did not complete for a technical reason.
+final class VerificationFailed extends VerificationOutcome {
+  const VerificationFailed(
+    this.problem, {
+    this.retryAfter,
+    required this.diagnostic,
+  });
+
+  final TechnicalProblem problem;
+
+  @override
+  final Duration? retryAfter;
+
+  /// For developers only: status, error codes. Never the QR text.
+  final String diagnostic;
+
+  /// A refused credential will be refused again: retrying cannot help.
+  @override
+  bool get isRetryable => problem != TechnicalProblem.authentication;
+}
