@@ -324,3 +324,9 @@ Flutter's own `ChangeNotifier`, so no state-management package is needed.
   - It is forgotten on **Scan another invoice** or when the app closes.
 - **Language:** the interface is in English, and all text is in
   `lib/ui/strings.dart`.
+
+## License
+
+The app's code is released under the [MIT License](LICENSE). The FN Reader API
+specification in [`docs/fnreaderapi/`](docs/fnreaderapi/) is included for
+reference and remains under its owner's terms.
