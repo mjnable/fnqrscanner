@@ -14,12 +14,15 @@ void main() {
     AuthMode.none => const NoAuthTokenProvider(),
   };
   final api = FnReaderApiClient(config: config, tokens: tokens);
-  final controller = VerificationController(VerificationService(api));
+  final controller = VerificationController(
+    VerificationService(api, environment: config.environment),
+  );
 
   runApp(
     FnInvoiceVerifierApp(
       controller: controller,
       configProblems: config.problems,
+      environment: config.environment,
     ),
   );
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../config/api_config.dart';
 import '../state/verification_controller.dart';
 import 'result_view.dart';
 import 'scanner_screen.dart';
@@ -12,10 +13,14 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.controller,
     this.configProblems = const [],
+    this.environment = ApiEnvironment.production,
   });
 
   final VerificationController controller;
   final List<String> configProblems;
+
+  /// The build's environment: a sandbox build is marked on every screen.
+  final ApiEnvironment environment;
 
   Future<void> _scan(BuildContext context) async {
     if (controller.isBusy) return;
@@ -30,7 +35,19 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text(S.appName)),
+      appBar: AppBar(
+        title: const Text(S.appName),
+        actions: [
+          if (environment == ApiEnvironment.sandbox)
+            const Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: Chip(
+                avatar: Icon(Icons.science_outlined, size: 18),
+                label: Text(S.sandboxBadge),
+              ),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: controller,
@@ -41,6 +58,7 @@ class HomeScreen extends StatelessWidget {
                   key: const ValueKey('start'),
                   onScan: () => _scan(context),
                   configProblems: kDebugMode ? configProblems : const [],
+                  sandbox: environment == ApiEnvironment.sandbox,
                 ),
               VerificationInProgress() => const _VerifyingView(
                   key: ValueKey('verifying'),
@@ -50,6 +68,7 @@ class HomeScreen extends StatelessWidget {
                   outcome: outcome,
                   controller: controller,
                   onScanAnother: () => _scan(context),
+                  environment: environment,
                 ),
             },
           ),
@@ -64,10 +83,12 @@ class _StartView extends StatelessWidget {
     super.key,
     required this.onScan,
     required this.configProblems,
+    this.sandbox = false,
   });
 
   final VoidCallback onScan;
   final List<String> configProblems;
+  final bool sandbox;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +96,7 @@ class _StartView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
+        if (sandbox) const SandboxNotice(),
         const SizedBox(height: 32),
         Icon(Icons.verified_user, size: 96, color: theme.colorScheme.primary),
         const SizedBox(height: 24),

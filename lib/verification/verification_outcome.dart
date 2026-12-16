@@ -1,3 +1,4 @@
+import '../models/api_documents.dart';
 import '../models/invoice.dart';
 
 /// What a verification attempt established. The UI shows one screen per kind.
@@ -13,9 +14,12 @@ sealed class VerificationOutcome {
 
 /// The registry knows the invoice.
 final class InvoiceVerified extends VerificationOutcome {
-  const InvoiceVerified(this.invoice);
+  const InvoiceVerified(this.invoice, {this.usage});
 
   final Invoice invoice;
+
+  /// The month's checks in this environment, when the API gave them.
+  final ApiUsage? usage;
 
   /// False when the registry confirmed the invoice but returned no details
   /// (`status: found`).
@@ -35,9 +39,12 @@ enum NotVerifiedReason {
 
 /// The invoice could not be verified. Not a verdict of forgery.
 final class InvoiceNotVerified extends VerificationOutcome {
-  const InvoiceNotVerified(this.reason, {this.registryMessage});
+  const InvoiceNotVerified(this.reason, {this.registryMessage, this.usage});
 
   final NotVerifiedReason reason;
+
+  /// The month's checks in this environment, when the API gave them.
+  final ApiUsage? usage;
 
   /// SYGDEF's own message, when it gave one.
   final String? registryMessage;
@@ -46,10 +53,19 @@ final class InvoiceNotVerified extends VerificationOutcome {
   bool get isRetryable => false;
 }
 
-/// The registry (SYGDEF) could not be reached: nothing is known about the
+/// The registry (SYGDEF) could not be reached, or the environment of the
+/// app's credential cannot check invoices now: nothing is known about the
 /// invoice, so it must never be shown as invalid.
 final class VerificationUnavailable extends VerificationOutcome {
-  const VerificationUnavailable({this.retryAfter, required this.diagnostic});
+  const VerificationUnavailable({
+    this.retryAfter,
+    required this.diagnostic,
+    this.environmentUnavailable = false,
+  });
+
+  /// True for `environment-unavailable`: the whole environment cannot check
+  /// invoices for now, rather than SYGDEF not answering this one check.
+  final bool environmentUnavailable;
 
   @override
   final Duration? retryAfter;
@@ -65,6 +81,13 @@ enum TechnicalProblem {
   rateLimited,
   server,
   authentication,
+
+  /// The sandbox's checks for the month are used up (`quota-exceeded`).
+  quotaExceeded,
+
+  /// The answer came from another environment than the build's: never shown
+  /// as a result (a sandbox answer is not an official verification).
+  environmentMismatch,
   unexpected,
 }
 
@@ -84,7 +107,14 @@ final class VerificationFailed extends VerificationOutcome {
   /// For developers only: status, error codes. Never the QR text.
   final String diagnostic;
 
-  /// A refused credential will be refused again: retrying cannot help.
+  /// A refused credential, a used-up month or the wrong environment will
+  /// give the same answer again: retrying cannot help.
   @override
-  bool get isRetryable => problem != TechnicalProblem.authentication;
+  bool get isRetryable => switch (problem) {
+        TechnicalProblem.authentication ||
+        TechnicalProblem.quotaExceeded ||
+        TechnicalProblem.environmentMismatch =>
+          false,
+        _ => true,
+      };
 }

@@ -17,7 +17,9 @@ one documented scanner endpoint and shows what the API answers.
 ## API contract used
 
 Source: [`docs/fnreaderapi/open-api.json`](docs/fnreaderapi/open-api.json)
-(FN Reader API 1.0.0, OpenAPI 3.1.1).
+(FN Reader API 1.0.0, OpenAPI 3.1.1). The app also reads `meta.environment` and
+`meta.usage`, and the error codes `quota-exceeded` and
+`environment-unavailable`, from FN Reader API 1.1.0.
 
 | | |
 |---|---|
@@ -34,9 +36,12 @@ Source: [`docs/fnreaderapi/open-api.json`](docs/fnreaderapi/open-api.json)
 | `200`, `data: [invoice]`, `status: verified` | **Invoice verified** (green), with the details the API returned | — |
 | `200`, `data: [invoice]`, `status: found` | **Invoice verified**, with a note that the registry returned no details | — |
 | `200`, `data: []` | **Invoice not verified** (amber), with SYGDEF's `meta.message` if given. Never called forged. | — |
+| `200` from another environment than the build's (`meta.environment`) | **App set up for another service** (grey). The result is not shown: see [Sandbox and Production](#sandbox-and-production). | No |
 | `400` `invalid-qr` | **Not an invoice QR code** (amber) | — |
 | `503` (`registry-unavailable`) | **Verification unavailable** (blue). Says nothing about the invoice. | Yes, after `Retry-After` |
-| `429` | **Too many checks** (grey) | Yes, after `Retry-After` |
+| `503` `environment-unavailable` | **Verification unavailable** (blue), saying the service cannot check invoices for this app now | Yes, after `Retry-After` |
+| `429` `quota-exceeded` | **Test requests used up** (grey): the sandbox's requests for the month are used (every request counts, refused ones included) | No: they come back next month |
+| `429` | **Too many requests** (grey) | Yes, after `Retry-After` |
 | other `5xx` | **Service error** (grey) | Yes |
 | no connection / TLS failure | **No connection** (grey) | Yes |
 | no answer in time | **No answer in time** (grey) | Yes |
@@ -158,9 +163,37 @@ cp config/dev.example.json config/dev.json   # config/*.json is git-ignored
 | `FN_API_AUTH` | `dev-token` | `dev-token` or `none` (see above) |
 | `FN_API_DEV_TOKEN` | empty | Bearer token, development only |
 | `FN_API_TIMEOUT_SECONDS` | `75` | Request timeout; values under 70 are raised to 70 |
+| `FN_API_ENVIRONMENT` | `production` | `sandbox` or `production`: the environment this build expects (see below). Any other value is production, and is reported in debug builds. |
 
 In debug builds, the start screen lists configuration problems (for example,
 an empty token).
+
+## Sandbox and Production
+
+FN Reader API has two environments. **Sandbox** checks invoices on the DGI's
+development SYGDEF, for testing, with 500 requests a month per application;
+**Production** checks them on the live SYGDEF. The API decides the
+environment from the credential behind the token, never from the app, and
+says which one answered in `meta.environment`.
+
+The app is built for one of them with `FN_API_ENVIRONMENT`:
+
+- **Production** (the default, for every build): results are official.
+- **Sandbox**: every screen says so (a **Sandbox** badge, and a notice that
+  results are tests, not official verifications), and results show the
+  month's sandbox requests (`meta.usage`).
+
+An answer from the other environment is **never shown as a result**: the app
+shows **App set up for another service** instead. So a release build can
+not present a test answer as an official verification, even if it is
+connected with a sandbox credential by mistake. An answer without
+`meta.environment` (from the API before environments) counts as production.
+
+To test against the sandbox, create a sandbox credential (`fnr_test_…`) in
+the developer portal, get a development token with it, and add
+`"FN_API_ENVIRONMENT": "sandbox"` to `config/dev.json`. For production,
+leave it out, or set it to `production`, with a production credential
+(`fnr_live_…`) behind your token or proxy.
 
 ## Run
 

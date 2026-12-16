@@ -63,9 +63,9 @@ abstract final class S {
   static const timeoutTitle = 'No answer in time';
   static const timeoutBody =
       'The verification service took too long to answer. Try again.';
-  static const rateLimitedTitle = 'Too many checks';
+  static const rateLimitedTitle = 'Too many requests';
   static const rateLimitedBody =
-      'Too many verifications were sent in a short time. Wait a moment, then '
+      'Too many requests were sent in a short time. Wait a moment, then '
       'try again.';
   static const serverTitle = 'Service error';
   static const serverBody =
@@ -78,6 +78,28 @@ abstract final class S {
   static const unexpectedBody =
       'The verification service gave an answer the app did not understand. '
       'Try again; if it keeps happening, update the app.';
+
+  static const quotaExceededTitle = 'Test requests used up';
+  static const quotaExceededBody =
+      'This sandbox app has used its test requests for the month. They start '
+      'again on the 1st of next month (UTC).';
+  static const environmentMismatchTitle = 'App set up for another service';
+  static const environmentMismatchBody =
+      'The answer came from another environment than the one this app is '
+      'built for, so it is not shown. The app needs to be reconfigured.';
+  static const environmentUnavailableBody =
+      'The verification service cannot check invoices for this app right '
+      'now. This says nothing about the invoice. Try again later.';
+
+  // Sandbox builds
+  static const sandboxBadge = 'Sandbox';
+  static const sandboxNotice =
+      "Sandbox: results come from the DGI's development service, for "
+      'testing. They are not official verifications.';
+  static String sandboxUsage(int used, int? included, int? remaining) =>
+      included == null
+          ? 'Sandbox requests this month: $used'
+          : 'Sandbox requests this month: $used of $included (${remaining ?? 0} left)';
 
   static const diagnostics = 'Diagnostics (debug builds only)';
   static const configProblems = 'Configuration problems (debug builds only)';
