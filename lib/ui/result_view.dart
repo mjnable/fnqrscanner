@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../config/api_config.dart';
+import '../models/api_documents.dart';
 import '../state/verification_controller.dart';
 import '../verification/verification_outcome.dart';
 import 'invoice_details_view.dart';
@@ -16,9 +18,13 @@ class ResultView extends StatelessWidget {
     required this.outcome,
     required this.controller,
     required this.onScanAnother,
+    this.environment = ApiEnvironment.production,
   });
 
   final VerificationOutcome outcome;
+
+  /// The build's environment: a sandbox build says its results are tests.
+  final ApiEnvironment environment;
   final VerificationController controller;
   final VoidCallback onScanAnother;
 
@@ -26,11 +32,22 @@ class ResultView extends StatelessWidget {
   Widget build(BuildContext context) {
     final outcome = this.outcome;
     final look = _ResultLook.of(outcome, Theme.of(context));
+    final sandbox = environment == ApiEnvironment.sandbox;
+    final usage = switch (outcome) {
+      InvoiceVerified(:final usage) => usage,
+      InvoiceNotVerified(:final usage) => usage,
+      _ => null,
+    };
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (sandbox) ...[
+          const SandboxNotice(),
+          const SizedBox(height: 12),
+        ],
         _ResultBanner(look: look),
+        if (sandbox && usage != null) _UsageLine(usage: usage),
         if (outcome is InvoiceNotVerified && outcome.registryMessage != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -105,26 +122,36 @@ class _ResultLook {
           S.notAnInvoiceCodeTitle,
           S.notAnInvoiceCodeBody,
         ),
-      VerificationUnavailable() => _ResultLook(
+      VerificationUnavailable(:final environmentUnavailable) => _ResultLook(
           Icons.cloud_off,
           blue,
           Colors.white,
           S.unavailableTitle,
-          S.unavailableBody,
+          environmentUnavailable
+              ? S.environmentUnavailableBody
+              : S.unavailableBody,
         ),
       VerificationFailed(:final problem) => switch (problem) {
           TechnicalProblem.noConnection => _ResultLook(Icons.wifi_off, grey,
               Colors.white, S.noConnectionTitle, S.noConnectionBody),
           TechnicalProblem.timeout => _ResultLook(Icons.timer_off, grey,
               Colors.white, S.timeoutTitle, S.timeoutBody),
-          TechnicalProblem.rateLimited => _ResultLook(Icons.hourglass_top,
-              grey, Colors.white, S.rateLimitedTitle, S.rateLimitedBody),
+          TechnicalProblem.rateLimited => _ResultLook(Icons.hourglass_top, grey,
+              Colors.white, S.rateLimitedTitle, S.rateLimitedBody),
           TechnicalProblem.server => _ResultLook(Icons.error_outline, grey,
               Colors.white, S.serverTitle, S.serverBody),
           TechnicalProblem.authentication => _ResultLook(Icons.lock_outline,
               grey, Colors.white, S.authenticationTitle, S.authenticationBody),
-          TechnicalProblem.unexpected => _ResultLook(Icons.error_outline,
-              grey, Colors.white, S.unexpectedTitle, S.unexpectedBody),
+          TechnicalProblem.quotaExceeded => _ResultLook(Icons.event_busy, grey,
+              Colors.white, S.quotaExceededTitle, S.quotaExceededBody),
+          TechnicalProblem.environmentMismatch => _ResultLook(
+              Icons.sync_problem,
+              grey,
+              Colors.white,
+              S.environmentMismatchTitle,
+              S.environmentMismatchBody),
+          TechnicalProblem.unexpected => _ResultLook(Icons.error_outline, grey,
+              Colors.white, S.unexpectedTitle, S.unexpectedBody),
         },
     };
   }
@@ -151,19 +178,65 @@ class _ResultBanner extends StatelessWidget {
               Text(
                 look.title,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall
-                    ?.copyWith(color: look.onColor, fontWeight: FontWeight.w600),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                    color: look.onColor, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
               Text(
                 look.body,
                 textAlign: TextAlign.center,
-                style:
-                    theme.textTheme.bodyLarge?.copyWith(color: look.onColor),
+                style: theme.textTheme.bodyLarge?.copyWith(color: look.onColor),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Says, in words, that a sandbox build's results are tests: shown on every
+/// screen of such a build, never in a production one.
+class SandboxNotice extends StatelessWidget {
+  const SandboxNotice({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Icon(Icons.science_outlined, color: scheme.onTertiaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                S.sandboxNotice,
+                style: TextStyle(color: scheme.onTertiaryContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UsageLine extends StatelessWidget {
+  const _UsageLine({required this.usage});
+
+  final ApiUsage usage;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Text(
+        S.sandboxUsage(usage.used, usage.included, usage.remaining),
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodyMedium,
       ),
     );
   }

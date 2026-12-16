@@ -9,6 +9,24 @@ enum AuthMode {
   none,
 }
 
+/// The FN Reader API environment a build is made for. The API decides the
+/// environment from the credential behind the token, and says which one
+/// answered (`meta.environment`); the app only checks that it is this one.
+enum ApiEnvironment {
+  /// Test results from the DGI's development SYGDEF: never official ones.
+  sandbox,
+
+  /// Official results from the DGI's live SYGDEF.
+  production;
+
+  /// The environment named [value] (`sandbox` or `production`), or null.
+  static ApiEnvironment? parse(String? value) => switch (value?.trim()) {
+        'sandbox' => ApiEnvironment.sandbox,
+        'production' => ApiEnvironment.production,
+        _ => null,
+      };
+}
+
 /// FN Reader API connection settings, read from `--dart-define` values so
 /// that nothing about the connection lives in UI code.
 class ApiConfig {
@@ -17,7 +35,9 @@ class ApiConfig {
     required this.authMode,
     required this.devAccessToken,
     required this.requestTimeout,
+    this.environment = ApiEnvironment.production,
     this.rawAuthMode,
+    this.rawEnvironment,
   });
 
   /// FN Reader API asks clients to wait at least 70 seconds for an invoice
@@ -31,16 +51,28 @@ class ApiConfig {
   final String devAccessToken;
   final Duration requestTimeout;
 
+  /// The environment this build expects answers from (`FN_API_ENVIRONMENT`).
+  /// Production unless the build says `sandbox`.
+  final ApiEnvironment environment;
+
   /// The `FN_API_AUTH` value as given, kept to report unknown values.
   final String? rawAuthMode;
+
+  /// The `FN_API_ENVIRONMENT` value as given, kept to report unknown values.
+  final String? rawEnvironment;
 
   factory ApiConfig.fromEnvironment() {
     const base = String.fromEnvironment(
       'FN_API_BASE_URL',
       defaultValue: defaultBaseUrl,
     );
-    const auth = String.fromEnvironment('FN_API_AUTH', defaultValue: 'dev-token');
+    const auth =
+        String.fromEnvironment('FN_API_AUTH', defaultValue: 'dev-token');
     const token = String.fromEnvironment('FN_API_DEV_TOKEN');
+    const environment = String.fromEnvironment(
+      'FN_API_ENVIRONMENT',
+      defaultValue: 'production',
+    );
     const timeoutSeconds = int.fromEnvironment(
       'FN_API_TIMEOUT_SECONDS',
       defaultValue: 75,
@@ -52,7 +84,12 @@ class ApiConfig {
       authMode: auth == 'none' ? AuthMode.none : AuthMode.devToken,
       devAccessToken: token.trim(),
       requestTimeout: timeout < minimumTimeout ? minimumTimeout : timeout,
+      // An unknown value is production, the environment of real invoices;
+      // the mistake is reported in debug builds.
+      environment:
+          ApiEnvironment.parse(environment) ?? ApiEnvironment.production,
       rawAuthMode: auth,
+      rawEnvironment: environment,
     );
   }
 
@@ -69,6 +106,12 @@ class ApiConfig {
         rawAuthMode != 'none') {
       problems.add(
         'FN_API_AUTH must be "dev-token" or "none"; using "dev-token".',
+      );
+    }
+    if (rawEnvironment != null &&
+        ApiEnvironment.parse(rawEnvironment) == null) {
+      problems.add(
+        'FN_API_ENVIRONMENT must be "sandbox" or "production"; using "production".',
       );
     }
     if (authMode == AuthMode.devToken && devAccessToken.isEmpty) {

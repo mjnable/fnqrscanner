@@ -1,12 +1,64 @@
 import 'invoice.dart';
 
+/// An application's checks this month in one environment (`meta.usage`).
+class ApiUsage {
+  const ApiUsage(
+      {required this.used, this.included, this.remaining, this.periodEnd});
+
+  /// Checks counted this month, the current one included.
+  final int used;
+
+  /// Checks the month allows; null when there is no limit (production).
+  final int? included;
+
+  /// Checks left this month; null when there is no limit.
+  final int? remaining;
+
+  /// The last day of the month (`2026-12-31`), as the API gives it.
+  final String? periodEnd;
+
+  /// The usage in [json], or null when it is missing or not readable: usage is
+  /// information, and never stops an answer from being shown.
+  static ApiUsage? fromJson(Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    final used = json['used'];
+    final included = json['included'];
+    final remaining = json['remaining'];
+    final period = json['period'];
+    if (used is! int || used < 0) return null;
+    if (included != null && (included is! int || included < 0)) return null;
+    if (remaining != null && (remaining is! int || remaining < 0)) return null;
+    final end = period is Map<String, Object?> ? period['end'] : null;
+    return ApiUsage(
+      used: used,
+      included: included as int?,
+      remaining: remaining as int?,
+      periodEnd: end is String && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(end)
+          ? end
+          : null,
+    );
+  }
+}
+
 /// The answer of `GET /api/invoices?filter[qr]=…`: `[invoice]`, or `[]` when
 /// SYGDEF does not know the invoice (its message in `meta.message`).
 class InvoiceCollectionDocument {
-  const InvoiceCollectionDocument({required this.data, this.metaMessage});
+  const InvoiceCollectionDocument({
+    required this.data,
+    this.metaMessage,
+    this.environment,
+    this.usage,
+  });
 
   final List<Invoice> data;
   final String? metaMessage;
+
+  /// `meta.environment` as sent: the environment that answered. Null from an
+  /// API that does not send it (before environments: production).
+  final String? environment;
+
+  /// `meta.usage`, when present and readable.
+  final ApiUsage? usage;
 
   /// Throws [FormatException] when [json] is not such a document.
   factory InvoiceCollectionDocument.fromJson(Object? json) {
@@ -28,6 +80,17 @@ class InvoiceCollectionDocument {
       ],
       metaMessage: meta is Map<String, Object?> && meta['message'] is String
           ? meta['message']! as String
+          : null,
+      // Kept as sent, even when it is not a string: the service refuses any
+      // answer whose environment is not the build's.
+      environment:
+          meta is Map<String, Object?> && meta.containsKey('environment')
+              ? (meta['environment'] is String
+                  ? meta['environment']! as String
+                  : '')
+              : null,
+      usage: meta is Map<String, Object?>
+          ? ApiUsage.fromJson(meta['usage'])
           : null,
     );
   }
