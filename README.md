@@ -17,9 +17,8 @@ one documented scanner endpoint and shows what the API answers.
 ## API contract used
 
 Source: [`docs/fnreaderapi/open-api.json`](docs/fnreaderapi/open-api.json)
-(FN Reader API 1.0.0, OpenAPI 3.1.1). The app also reads `meta.environment` and
-`meta.usage`, and the error codes `quota-exceeded` and
-`environment-unavailable`, from FN Reader API 1.1.0.
+(FN Reader API 1.1.0, OpenAPI 3.1.1), downloaded from
+https://fnreaderapi.com/openapi.json.
 
 | | |
 |---|---|
