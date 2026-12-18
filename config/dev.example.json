@@ -1,7 +1,8 @@
 {
   "FN_API_BASE_URL": "https://fnreaderapi.com",
-  "FN_API_AUTH": "dev-token",
-  "FN_API_DEV_TOKEN": "paste-a-short-lived-access-token-here",
+  "FN_API_AUTH": "client-credentials",
+  "FN_API_CLIENT_ID": "fnr_your-client-id",
+  "FN_API_CLIENT_SECRET": "fnrs_your-client-secret",
   "FN_API_TIMEOUT_SECONDS": "75",
   "FN_API_ENVIRONMENT": "production"
 }

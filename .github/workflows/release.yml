@@ -27,7 +27,8 @@ jobs:
 
     # API connection: repository *variables* (Settings -> Secrets and variables
     # -> Actions -> Variables), never secrets. The APK is public, so it must
-    # never carry an access token: FN_API_DEV_TOKEN is deliberately not passed.
+    # never carry an access token or a client secret: FN_API_DEV_TOKEN,
+    # FN_API_CLIENT_ID and FN_API_CLIENT_SECRET are deliberately not passed.
     env:
       FN_API_BASE_URL: ${{ vars.FN_API_BASE_URL || 'https://fnreaderapi.com' }}
       FN_API_AUTH: ${{ vars.FN_API_AUTH || 'dev-token' }}
@@ -73,6 +74,10 @@ jobs:
       - name: Check the API configuration
         id: api
         run: |
+          if [[ "$FN_API_AUTH" == "client-credentials" ]]; then
+            echo "::error title=Client credentials are for development only::A release APK must never contain the client secret (anyone can extract it). Set FN_API_AUTH to none (proxy) or remove the variable. See README, Authentication."
+            exit 1
+          fi
           if [[ "$FN_API_AUTH" == "none" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
             echo "API: $FN_API_BASE_URL, no credentials in the app (proxy)."
