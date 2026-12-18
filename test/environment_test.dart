@@ -53,7 +53,8 @@ void main() {
       for (final found in [true, false]) {
         final outcome = _interpret(
           200,
-          _answer({'environment': 'sandbox', 'usage': _sandboxUsage}, found: found),
+          _answer({'environment': 'sandbox', 'usage': _sandboxUsage},
+              found: found),
           ApiEnvironment.production,
         );
         expect(outcome, isA<VerificationFailed>(), reason: 'found: $found');
@@ -130,7 +131,11 @@ void main() {
         429,
         {
           'errors': [
-            {'status': '429', 'code': 'quota-exceeded', 'title': 'Too Many Requests'},
+            {
+              'status': '429',
+              'code': 'quota-exceeded',
+              'title': 'Too Many Requests'
+            },
           ],
         },
         ApiEnvironment.sandbox,
@@ -142,7 +147,8 @@ void main() {
     });
 
     test('429 without a code is still the rate limit', () {
-      final failed = _interpret(429, null, ApiEnvironment.sandbox) as VerificationFailed;
+      final failed =
+          _interpret(429, null, ApiEnvironment.sandbox) as VerificationFailed;
       expect(failed.problem, TechnicalProblem.rateLimited);
       expect(failed.isRetryable, isTrue);
     });
@@ -163,11 +169,14 @@ void main() {
       expect(unavailable.isRetryable, isTrue);
       expect(unavailable.retryAfter, const Duration(minutes: 5));
 
-      final registry = _interpret(503, {
-        'errors': [
-          {'status': '503', 'code': 'registry-unavailable'},
-        ],
-      }, ApiEnvironment.sandbox) as VerificationUnavailable;
+      final registry = _interpret(
+          503,
+          {
+            'errors': [
+              {'status': '503', 'code': 'registry-unavailable'},
+            ],
+          },
+          ApiEnvironment.sandbox) as VerificationUnavailable;
       expect(registry.environmentUnavailable, isFalse);
     });
   });

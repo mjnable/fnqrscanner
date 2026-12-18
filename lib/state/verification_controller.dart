@@ -38,6 +38,10 @@ class VerificationController extends ChangeNotifier {
   DateTime? _retryNotBefore;
   bool _disposed = false;
 
+  /// Counts checks started; a check whose answer arrives after [cancel] (or
+  /// after a newer check started) finds a different value and is dropped.
+  int _generation = 0;
+
   VerificationState get state => _state;
 
   bool get isBusy => _state is VerificationInProgress;
@@ -46,6 +50,7 @@ class VerificationController extends ChangeNotifier {
   /// double tap or a second detection cannot send a duplicate request.
   Future<void> verify(String qrText) async {
     if (isBusy) return;
+    final generation = ++_generation;
     _lastQr = qrText;
     _retryNotBefore = null;
     _setState(const VerificationInProgress());
@@ -59,7 +64,7 @@ class VerificationController extends ChangeNotifier {
         diagnostic: e.runtimeType.toString(),
       );
     }
-    if (_disposed) return;
+    if (_disposed || generation != _generation) return; // Cancelled.
 
     final wait = outcome.retryAfter;
     _retryNotBefore = wait == null ? null : _clock().add(wait);
@@ -88,6 +93,17 @@ class VerificationController extends ChangeNotifier {
     final qr = _lastQr;
     if (!canRetry || qr == null || retryWait > Duration.zero) return;
     await verify(qr);
+  }
+
+  /// Stops waiting for the check in progress and goes back to the start
+  /// screen. Its answer, if it still comes, is ignored. The request itself
+  /// may still reach the API.
+  void cancel() {
+    if (!isBusy) return;
+    _generation++;
+    _lastQr = null;
+    _retryNotBefore = null;
+    _setState(const VerificationIdle());
   }
 
   /// Back to the start screen; forgets the last QR code.

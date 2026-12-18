@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../config/api_config.dart';
+import '../invoice_document/invoice_sharer.dart';
 import '../state/verification_controller.dart';
 import 'result_view.dart';
 import 'scanner_screen.dart';
@@ -12,11 +13,15 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     required this.controller,
+    required this.sharer,
     this.configProblems = const [],
     this.environment = ApiEnvironment.production,
   });
 
   final VerificationController controller;
+
+  /// Shares a verified invoice as a PDF.
+  final InvoiceSharer sharer;
   final List<String> configProblems;
 
   /// The build's environment: a sandbox build is marked on every screen.
@@ -60,14 +65,16 @@ class HomeScreen extends StatelessWidget {
                   configProblems: kDebugMode ? configProblems : const [],
                   sandbox: environment == ApiEnvironment.sandbox,
                 ),
-              VerificationInProgress() => const _VerifyingView(
-                  key: ValueKey('verifying'),
+              VerificationInProgress() => _VerifyingView(
+                  key: const ValueKey('verifying'),
+                  onCancel: controller.cancel,
                 ),
               VerificationCompleted(:final outcome) => ResultView(
                   key: ObjectKey(outcome),
                   outcome: outcome,
                   controller: controller,
                   onScanAnother: () => _scan(context),
+                  sharer: sharer,
                   environment: environment,
                 ),
             },
@@ -147,7 +154,10 @@ class _StartView extends StatelessWidget {
 }
 
 class _VerifyingView extends StatelessWidget {
-  const _VerifyingView({super.key});
+  const _VerifyingView({super.key, required this.onCancel});
+
+  /// Stops waiting for the registry and goes back to the start screen.
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
@@ -174,6 +184,13 @@ class _VerifyingView extends StatelessWidget {
               S.verifyingDetail,
               style: theme.textTheme.bodyMedium,
               textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 32),
+            OutlinedButton.icon(
+              onPressed: onCancel,
+              icon: const Icon(Icons.close),
+              label: const Text(S.cancel),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(200, 52)),
             ),
           ],
         ),

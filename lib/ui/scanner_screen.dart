@@ -71,6 +71,14 @@ class _ScannerScreenState extends State<ScannerScreen>
     }
   }
 
+  /// Stops the camera and goes back without a code.
+  void _stopScanning() {
+    if (_handled || !mounted) return;
+    _handled = true;
+    unawaited(_controller.stop());
+    Navigator.of(context).pop();
+  }
+
   Future<void> _restart() async {
     await _controller.stop();
     await _controller.start();
@@ -122,6 +130,23 @@ class _ScannerScreenState extends State<ScannerScreen>
               if (error == null) return const SizedBox.shrink();
               return _CameraError(error: error, onRetry: _restart);
             },
+          ),
+          // Last, so that it stays on top, camera error included.
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              minimum: const EdgeInsets.all(24),
+              child: FilledButton.icon(
+                onPressed: _stopScanning,
+                icon: const Icon(Icons.stop_circle_outlined),
+                label: const Text(S.stopScanning),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(240, 56),
+                  backgroundColor: Colors.black87,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ),
           ),
         ],
       ),

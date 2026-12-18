@@ -4,13 +4,19 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../config/api_config.dart';
+import '../invoice_document/invoice_sharer.dart';
+import '../invoice_document/receipt.dart';
 import '../models/api_documents.dart';
+import '../models/invoice.dart';
 import '../state/verification_controller.dart';
 import '../verification/verification_outcome.dart';
-import 'invoice_details_view.dart';
+import 'formatting.dart';
+import 'invoice_header_card.dart';
+import 'invoice_screen.dart';
+import 'share_invoice_button.dart';
 import 'strings.dart';
 
-/// Shows one [VerificationOutcome]: what it means, the invoice details when
+/// Shows one [VerificationOutcome]: what it means, the invoice header when
 /// verified, and the next actions.
 class ResultView extends StatelessWidget {
   const ResultView({
@@ -18,10 +24,14 @@ class ResultView extends StatelessWidget {
     required this.outcome,
     required this.controller,
     required this.onScanAnother,
+    required this.sharer,
     this.environment = ApiEnvironment.production,
   });
 
   final VerificationOutcome outcome;
+
+  /// Shares a verified invoice as a PDF.
+  final InvoiceSharer sharer;
 
   /// The build's environment: a sandbox build says its results are tests.
   final ApiEnvironment environment;
@@ -56,11 +66,23 @@ class ResultView extends StatelessWidget {
               text: outcome.registryMessage!,
             ),
           ),
-        if (outcome is InvoiceVerified)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: InvoiceDetailsView(invoice: outcome.invoice),
-          ),
+        if (outcome is InvoiceVerified) ...[
+          const SizedBox(height: 16),
+          InvoiceHeaderCard(invoice: outcome.invoice),
+          if (outcome.invoice.attributes.checkedAt case final checkedAt?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                S.checkedAt(Format.instant(checkedAt)),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          if (outcome.hasDetails) ...[
+            const SizedBox(height: 16),
+            _InvoiceActions(invoice: outcome.invoice, sharer: sharer),
+          ],
+        ],
         if (kDebugMode) _Diagnostics(outcome: outcome),
         const SizedBox(height: 24),
         if (controller.canRetry) ...[
@@ -74,6 +96,36 @@ class ResultView extends StatelessWidget {
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
         ),
         const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
+/// "View invoice" and "Share PDF", for an invoice with its details.
+class _InvoiceActions extends StatelessWidget {
+  const _InvoiceActions({required this.invoice, required this.sharer});
+
+  final Invoice invoice;
+  final InvoiceSharer sharer;
+
+  @override
+  Widget build(BuildContext context) {
+    final receipt = InvoiceReceipt.of(invoice);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          onPressed: () => unawaited(Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => InvoiceScreen(receipt: receipt, sharer: sharer),
+            ),
+          )),
+          icon: const Icon(Icons.receipt_long),
+          label: const Text(S.viewInvoice),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+        ),
+        const SizedBox(height: 12),
+        ShareInvoiceButton(receipt: receipt, sharer: sharer),
       ],
     );
   }

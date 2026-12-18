@@ -32,7 +32,7 @@ https://fnreaderapi.com/openapi.json.
 
 | API answer | Screen | Retry offered |
 |---|---|---|
-| `200`, `data: [invoice]`, `status: verified` | **Invoice verified** (green), with the details the API returned | — |
+| `200`, `data: [invoice]`, `status: verified` | **Invoice verified** (green), with the invoice header (seller, NIF, date, client, Code DEF/DGI, total) and **View invoice** / **Share PDF** | — |
 | `200`, `data: [invoice]`, `status: found` | **Invoice verified**, with a note that the registry returned no details | — |
 | `200`, `data: []` | **Invoice not verified** (amber), with SYGDEF's `meta.message` if given. Never called forged. | — |
 | `200` from another environment than the build's (`meta.environment`) | **App set up for another service** (grey). The result is not shown: see [Sandbox and Production](#sandbox-and-production). | No |
@@ -46,6 +46,29 @@ https://fnreaderapi.com/openapi.json.
 | no answer in time | **No answer in time** (grey) | Yes |
 | `401` | **App not authorised** (grey) | No: retrying cannot help |
 | anything else (other `400` codes, unreadable body, unknown `status`) | **Something went wrong** (grey) | Yes |
+
+### The invoice and its PDF
+
+**View invoice** shows the invoice as an 80 mm receipt, laid out after the
+DGI's [printable invoice specification](https://fiscalis-api.github.io/fiscalis-docs/en/docs/DGI/printable-specification):
+seller, invoice type, number and date, buyer, items, tax per group, totals,
+payment, the DEF/DGI security data and the QR code. Labels are in French, as
+on a DGI invoice. A line is left out when the API didn't return its value.
+The API doesn't provide the seller's RCCM, the ISF number or each item's type
+(BIE/SER), so those never appear.
+
+**Share PDF** makes a PDF of the same receipt (`facture-<number>.pdf`) and
+opens the phone's share menu (WhatsApp, email, Drive, print…). The screen and
+the PDF are drawn from one layout (`lib/invoice_document/receipt.dart`), so
+they always match.
+
+Both are marked **COPIE DE VÉRIFICATION** at the top and bottom, with "Ce
+document n'est pas l'original de la facture" and the date the data was read
+from SYGDEF via FN Reader API, so a shared PDF can't pass for the original
+invoice. PDFs are written to the app's cache and deleted the next time the
+app starts.
+
+### Retry
 
 While the `Retry-After` delay runs, the **Try again** button is disabled and
 counts down.
@@ -418,22 +441,34 @@ lib/
   verification/
     verification_outcome.dart      Verified / NotVerified / Unavailable / Failed
     verification_service.dart      API answer -> outcome
-  state/verification_controller.dart  one check at a time, retry and Retry-After, reset
+  state/verification_controller.dart  one check at a time, cancel, retry and Retry-After, reset
+  invoice_document/
+    receipt.dart                   invoice -> receipt lines (DGI layout, French labels)
+    receipt_format.dart            French number and date formats, from strings (no rounding)
+    invoice_pdf.dart               receipt -> 80 mm PDF
+    invoice_sharer.dart            writes the PDF and opens the share menu
   ui/
-    home_screen.dart               start, verifying and result states
-    scanner_screen.dart            camera, permission errors, lifecycle, torch
+    home_screen.dart               start, verifying (with Cancel) and result states
+    scanner_screen.dart            camera, permission errors, lifecycle, torch, Stop scanning
     result_view.dart               result banner, retry countdown, diagnostics (debug only)
-    invoice_details_view.dart      details, showing only values the API returned
+    invoice_header_card.dart       invoice header on the verified result
+    invoice_screen.dart            the full invoice, with Share PDF
+    receipt_view.dart              draws the receipt on screen
+    share_invoice_button.dart      Share PDF button and its busy and error states
     strings.dart                   all user-facing text (ready for a French translation)
     formatting.dart                amount and date display
 test/                              unit and widget tests
+assets/fonts/                      Roboto Mono (SIL Open Font License, see OFL.txt)
+assets/icon/                       app icon sources
 tool/configure_platforms.dart      platform settings for the generated android/ and ios/ folders
 docs/fnreaderapi/open-api.json     the API contract
 ```
 
 Dependencies: `material_ui` (Material widgets), `http` (API calls; its
-`testing.dart` is used in tests) and `mobile_scanner` (camera, QR decoding,
-camera permission request). State uses
+`testing.dart` is used in tests), `mobile_scanner` (camera, QR decoding,
+camera permission request), `pdf` (the invoice PDF), `share_plus` (share
+menu), `path_provider` (cache folder for the PDF) and `barcode_widget` (QR
+code on the invoice screen). State uses
 Flutter's own `ChangeNotifier`, so no state-management package is needed.
 
 ## Behaviour notes
@@ -442,6 +477,9 @@ Flutter's own `ChangeNotifier`, so no state-management package is needed.
   - The scanner returns only the first code it reads.
   - The controller ignores new checks while one is running.
   - The buttons are not shown while a check is running.
+  - **Cancel** on the verifying screen drops the running check; its answer is
+    ignored if it arrives later.
+  - **Stop scanning** closes the camera without reading a code.
 - **Camera:**
   - The camera stops when the app goes to the background and starts again on
     return.
@@ -450,11 +488,15 @@ Flutter's own `ChangeNotifier`, so no state-management package is needed.
 - **Privacy:**
   - The last QR text is kept in memory only, so it can be retried.
   - It is forgotten on **Scan another invoice** or when the app closes.
-- **Language:** the interface is in English, and all text is in
-  `lib/ui/strings.dart`.
+- **Language:** the interface is in English, and all its text is in
+  `lib/ui/strings.dart`. The invoice screen and PDF are in French, like a DGI
+  invoice; their labels are in `ReceiptLabels` in
+  `lib/invoice_document/receipt.dart`.
 
 ## License
 
 The app's code is released under the [MIT License](LICENSE). The FN Reader API
 specification in [`docs/fnreaderapi/`](docs/fnreaderapi/) is included for
-reference and remains under its owner's terms.
+reference and remains under its owner's terms. The Roboto Mono font in
+[`assets/fonts/`](assets/fonts/) is under the SIL Open Font License 1.1
+([`OFL.txt`](assets/fonts/OFL.txt)).

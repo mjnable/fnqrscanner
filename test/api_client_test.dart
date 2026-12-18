@@ -37,7 +37,8 @@ class _RefreshingTokens implements TokenProvider {
 
 void main() {
   group('request', () {
-    test('GET /api/invoices with the QR text unchanged in filter[qr]', () async {
+    test('GET /api/invoices with the QR text unchanged in filter[qr]',
+        () async {
       late http.Request seen;
       final api = FnReaderApiClient(
         config: _config(),

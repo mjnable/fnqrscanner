@@ -11,6 +11,7 @@ abstract final class S {
   static String retryIn(int seconds) => 'Try again in $seconds s';
 
   // Scanner
+  static const stopScanning = 'Stop scanning';
   static const scannerTitle = 'Scan the invoice QR code';
   static const scannerHint =
       "Point the camera at the QR code printed on the invoice.";
@@ -27,12 +28,18 @@ abstract final class S {
   static const verifying = 'Verifying the invoice…';
   static const verifyingDetail =
       'Checking with the DGI registry. This can take up to a minute.';
+  static const cancel = 'Cancel';
 
   // Verified
   static const verifiedTitle = 'Invoice verified';
   static const verifiedBody =
-      'This invoice is registered with the DGI. Compare the details below '
-      'with the paper invoice.';
+      'This invoice is registered with the DGI. Compare it with the paper '
+      'invoice.';
+  static const viewInvoice = 'View invoice';
+  static const sharePdf = 'Share PDF';
+  static const preparingPdf = 'Preparing the PDF…';
+  static const shareFailed = 'The PDF could not be shared. Try again.';
+  static const invoiceTitle = 'Invoice';
   static const foundBody =
       'The DGI registry knows this invoice but did not return its details.';
 
@@ -104,40 +111,12 @@ abstract final class S {
   static const diagnostics = 'Diagnostics (debug builds only)';
   static const configProblems = 'Configuration problems (debug builds only)';
 
-  // Invoice details
-  static const sectionInvoice = 'Invoice';
-  static const sectionSeller = 'Seller';
-  static const sectionClient = 'Client';
-  static const sectionItems = 'Items';
-  static const sectionTaxes = 'Taxes';
-  static const sectionTotals = 'Totals';
-  static const sectionPayment = 'Payment';
-  static const sectionComments = 'Comments';
-  static const sectionSecurity = 'Security elements';
-  static const number = 'Number';
-  static const kind = 'Type';
-  static const issuedAt = 'Issued';
-  static const defCode = 'Code DEF/DGI';
-  static const nid = 'NID';
-  static const name = 'Name';
+  // Invoice header (result screen)
+  static const seller = 'Seller';
   static const nif = 'NIF';
-  static const pointOfSale = 'Point of sale';
-  static const address = 'Address';
-  static const phone = 'Phone';
-  static const email = 'Email';
-  static const operator = 'Operator';
-  static const clientType = 'Type';
-  static const contact = 'Contact';
-  static const itemCount = 'Items';
-  static const vat = 'VAT';
+  static const issuedAt = 'Date';
+  static const client = 'Client';
   static const totalInclTax = 'Total incl. tax';
-  static const totalInclTaxUsd = 'Total incl. tax (USD)';
-  static const exchangeRate = 'Exchange rate (CDF per USD)';
-  static const exchangeRateDate = 'Exchange rate date';
-  static const amountInWords = 'In words';
-  static const paymentMethod = 'Method';
-  static const paidInUsd = 'Paid in USD';
-  static const counters = 'Counters';
-  static const signedAt = 'Signed';
+  static const defCode = 'Code DEF/DGI';
   static String checkedAt(String when) => 'Checked with the registry: $when';
 }

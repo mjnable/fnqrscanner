@@ -60,7 +60,8 @@ void main() {
       ],
     });
     expect(outcome, isA<VerificationFailed>());
-    expect((outcome as VerificationFailed).problem, TechnicalProblem.unexpected);
+    expect(
+        (outcome as VerificationFailed).problem, TechnicalProblem.unexpected);
   });
 
   test('200 with empty data: not verified, with the registry message', () {
@@ -94,7 +95,8 @@ void main() {
 
   test('other 400 codes: unexpected (a contract problem), not a verdict', () {
     final outcome = _interpret(400, errorDocument('400', 'invalid-parameter'));
-    expect((outcome as VerificationFailed).problem, TechnicalProblem.unexpected);
+    expect(
+        (outcome as VerificationFailed).problem, TechnicalProblem.unexpected);
   });
 
   test('401: authentication, not retryable', () {
@@ -110,7 +112,8 @@ void main() {
       errorDocument('429', 'too-many-requests'),
       retryAfter: const Duration(seconds: 30),
     );
-    expect((outcome as VerificationFailed).problem, TechnicalProblem.rateLimited);
+    expect(
+        (outcome as VerificationFailed).problem, TechnicalProblem.rateLimited);
     expect(outcome.retryAfter, const Duration(seconds: 30));
     expect(outcome.isRetryable, isTrue);
   });
@@ -139,8 +142,9 @@ void main() {
   });
 
   test('diagnostics hold status and codes, never the QR text', () {
-    final outcome = _interpret(503, errorDocument('503', 'registry-unavailable'))
-        as VerificationUnavailable;
+    final outcome =
+        _interpret(503, errorDocument('503', 'registry-unavailable'))
+            as VerificationUnavailable;
     expect(outcome.diagnostic, contains('503'));
     expect(outcome.diagnostic, contains('registry-unavailable'));
     expect(outcome.diagnostic, isNot(contains('RDCF01')));

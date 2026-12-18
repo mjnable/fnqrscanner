@@ -21,6 +21,40 @@ class _FakeVerifier implements InvoiceVerifier {
 }
 
 void main() {
+  test('cancel returns to the start and ignores the late answer', () async {
+    final verifier = _FakeVerifier();
+    final controller = VerificationController(verifier);
+
+    final first = controller.verify(fakeQr);
+    controller.cancel();
+    expect(controller.state, isA<VerificationIdle>());
+    expect(controller.isBusy, isFalse);
+
+    // A new scan may start at once, and gets its own answer.
+    final second = controller.verify('$fakeQr;2');
+    expect(verifier.calls, hasLength(2));
+
+    verifier.pending.first.complete(
+      const InvoiceNotVerified(NotVerifiedReason.notInRegistry),
+    );
+    await first;
+    expect(controller.state, isA<VerificationInProgress>());
+
+    verifier.pending.last
+        .complete(const VerificationUnavailable(diagnostic: 'HTTP 503'));
+    await second;
+    final state = controller.state;
+    expect(state, isA<VerificationCompleted>());
+    expect((state as VerificationCompleted).outcome,
+        isA<VerificationUnavailable>());
+  });
+
+  test('cancel does nothing when no check is in progress', () {
+    final controller = VerificationController(_FakeVerifier());
+    controller.cancel();
+    expect(controller.state, isA<VerificationIdle>());
+  });
+
   test('a second verify while one is in progress is ignored', () async {
     final verifier = _FakeVerifier();
     final controller = VerificationController(verifier);

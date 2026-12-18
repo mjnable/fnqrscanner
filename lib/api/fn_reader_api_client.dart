@@ -34,7 +34,8 @@ class ApiTransportException implements Exception {
   final Object cause;
 
   @override
-  String toString() => 'ApiTransportException(${kind.name}: ${cause.runtimeType})';
+  String toString() =>
+      'ApiTransportException(${kind.name}: ${cause.runtimeType})';
 }
 
 /// Talks to FN Reader API. Knows the HTTP contract (paths, headers,
@@ -72,7 +73,8 @@ class FnReaderApiClient {
   Future<ApiResponse> scanInvoice(String qrText) async {
     final uri = scanInvoiceUri(qrText);
     var response = await _get(uri);
-    if (response.statusCode == 401 && await _tokens.refreshAfterUnauthorized()) {
+    if (response.statusCode == 401 &&
+        await _tokens.refreshAfterUnauthorized()) {
       response = await _get(uri);
     }
     return response;
@@ -87,8 +89,9 @@ class FnReaderApiClient {
 
     final http.Response response;
     try {
-      response =
-          await _http.get(uri, headers: headers).timeout(_config.requestTimeout);
+      response = await _http
+          .get(uri, headers: headers)
+          .timeout(_config.requestTimeout);
     } on TimeoutException catch (e) {
       throw ApiTransportException(TransportFailure.timeout, e);
     } on SocketException catch (e) {
