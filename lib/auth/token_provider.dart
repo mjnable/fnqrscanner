@@ -2,9 +2,10 @@
 ///
 /// FN Reader API only offers OAuth 2.0 client credentials: a client ID and
 /// *secret* exchanged at `POST /oauth/token`. That secret must never ship in
-/// the app, so no implementation here performs that exchange. A production
-/// implementation needs either a server you run that holds the secret
-/// (a token broker, or a proxy used with [NoAuthTokenProvider]) or a
+/// a distributed app: the one implementation that performs the exchange,
+/// `ClientCredentialsTokenProvider`, is for development builds only. A
+/// production implementation needs either a server you run that holds the
+/// secret (a token broker, or a proxy used with [NoAuthTokenProvider]) or a
 /// mobile-safe credential type added to the API. See README.
 abstract interface class TokenProvider {
   /// The bearer token to send, or null to send no `Authorization` header.

@@ -5,8 +5,23 @@ enum AuthMode {
   /// readable by anyone who has the build.
   devToken,
 
+  /// Gets its own tokens with an API credential's client ID and secret
+  /// (`FN_API_CLIENT_ID`, `FN_API_CLIENT_SECRET`), renewing them as needed.
+  /// For development only: the secret is compiled into the build, so anyone
+  /// who has the build can extract it. Refused in release builds.
+  clientCredentials,
+
   /// Sends no credentials. For a proxy that adds them server-side.
-  none,
+  none;
+
+  /// The mode named [value] (`dev-token`, `client-credentials` or `none`),
+  /// or null.
+  static AuthMode? parse(String? value) => switch (value?.trim()) {
+        'dev-token' => AuthMode.devToken,
+        'client-credentials' => AuthMode.clientCredentials,
+        'none' => AuthMode.none,
+        _ => null,
+      };
 }
 
 /// The FN Reader API environment a build is made for. The API decides the
@@ -35,6 +50,9 @@ class ApiConfig {
     required this.authMode,
     required this.devAccessToken,
     required this.requestTimeout,
+    this.clientId = '',
+    this.clientSecret = '',
+    this.isReleaseBuild = false,
     this.environment = ApiEnvironment.production,
     this.rawAuthMode,
     this.rawEnvironment,
@@ -50,6 +68,20 @@ class ApiConfig {
   final AuthMode authMode;
   final String devAccessToken;
   final Duration requestTimeout;
+
+  /// The API credential for [AuthMode.clientCredentials]. Development only.
+  final String clientId;
+  final String clientSecret;
+
+  /// Whether this is a release build (`flutter build --release`), where
+  /// [AuthMode.clientCredentials] is refused.
+  final bool isReleaseBuild;
+
+  /// Whether the app may use [clientId] and [clientSecret]: only in debug
+  /// and profile builds, so that no release build ever works with a
+  /// credential anyone could extract from it.
+  bool get allowsClientCredentials =>
+      authMode == AuthMode.clientCredentials && !isReleaseBuild;
 
   /// The environment this build expects answers from (`FN_API_ENVIRONMENT`).
   /// Production unless the build says `sandbox`.
@@ -69,6 +101,8 @@ class ApiConfig {
     const auth =
         String.fromEnvironment('FN_API_AUTH', defaultValue: 'dev-token');
     const token = String.fromEnvironment('FN_API_DEV_TOKEN');
+    const clientId = String.fromEnvironment('FN_API_CLIENT_ID');
+    const clientSecret = String.fromEnvironment('FN_API_CLIENT_SECRET');
     const environment = String.fromEnvironment(
       'FN_API_ENVIRONMENT',
       defaultValue: 'production',
@@ -81,8 +115,11 @@ class ApiConfig {
     const timeout = Duration(seconds: timeoutSeconds);
     return ApiConfig(
       baseUrl: Uri.parse(base.trim()),
-      authMode: auth == 'none' ? AuthMode.none : AuthMode.devToken,
+      authMode: AuthMode.parse(auth) ?? AuthMode.devToken,
       devAccessToken: token.trim(),
+      clientId: clientId.trim(),
+      clientSecret: clientSecret.trim(),
+      isReleaseBuild: const bool.fromEnvironment('dart.vm.product'),
       requestTimeout: timeout < minimumTimeout ? minimumTimeout : timeout,
       // An unknown value is production, the environment of real invoices;
       // the mistake is reported in debug builds.
@@ -101,11 +138,10 @@ class ApiConfig {
     } else if (baseUrl.scheme != 'https') {
       problems.add('FN_API_BASE_URL should use https.');
     }
-    if (rawAuthMode != null &&
-        rawAuthMode != 'dev-token' &&
-        rawAuthMode != 'none') {
+    if (rawAuthMode != null && AuthMode.parse(rawAuthMode) == null) {
       problems.add(
-        'FN_API_AUTH must be "dev-token" or "none"; using "dev-token".',
+        'FN_API_AUTH must be "dev-token", "client-credentials" or "none"; '
+        'using "dev-token".',
       );
     }
     if (rawEnvironment != null &&
@@ -119,6 +155,20 @@ class ApiConfig {
         'FN_API_DEV_TOKEN is empty: verification requests will be refused '
         '(401). See README, "Configure the API connection".',
       );
+    }
+    if (authMode == AuthMode.clientCredentials) {
+      if (isReleaseBuild) {
+        problems.add(
+          'FN_API_AUTH=client-credentials is refused in release builds: '
+          'the secret could be extracted from the app. Use a debug build.',
+        );
+      } else if (clientId.isEmpty || clientSecret.isEmpty) {
+        problems.add(
+          'FN_API_CLIENT_ID or FN_API_CLIENT_SECRET is empty: verification '
+          'requests will be refused (401). See README, "Configure the API '
+          'connection".',
+        );
+      }
     }
     return problems;
   }

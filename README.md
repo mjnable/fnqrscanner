@@ -62,7 +62,8 @@ credentials**. A client ID and **secret** are exchanged at
 about an hour. The spec defines no scopes and no public-client flow.
 
 A client secret inside an APK or IPA can be extracted by anyone who installs
-the app, so the app never holds the secret and never calls `/oauth/token`.
+the app, so a distributed build never holds the secret. Only development
+builds may call `/oauth/token` themselves (`client-credentials`, below).
 Authentication sits behind one interface,
 [`TokenProvider`](lib/auth/token_provider.dart), and the rest of the app does
 not depend on how a token is obtained.
@@ -71,6 +72,7 @@ not depend on how a token is obtained.
 
 | `FN_API_AUTH` | Behaviour | Use |
 |---|---|---|
+| `client-credentials` | Gets its own bearer tokens with `FN_API_CLIENT_ID` and `FN_API_CLIENT_SECRET` at `POST /oauth/token`, reuses each until a minute before it expires, and gets a new one after a 401 | **Development only: the easiest way to test.** The secret is compiled into the build, so anyone who has that build can extract it and use your credential. Debug and profile builds only: release builds refuse this mode (scans end on "App not authorised"), and the release workflow fails if it is set. Never share such a build; if one leaks, revoke the credential in the developer portal. |
 | `dev-token` (default) | Sends `FN_API_DEV_TOKEN` as the bearer token | **Development only.** The token expires after about an hour, and it is compiled into the build, so anyone who has that build can read it. Never distribute such a build. |
 | `none` | Sends no `Authorization` header | For a proxy that adds the credential server-side (route 1 below) |
 
@@ -93,10 +95,14 @@ not depend on how a token is obtained.
    key or installation, and preferably bound to app attestation. App change:
    one new `TokenProvider` (or none, if the key is sent as a bearer token).
 
-### Getting a development token
+### Development credentials
 
 Create an application and an API credential in the FN Reader API developer
-portal, then:
+portal. Prefer a separate credential for development, so that it can be
+revoked without affecting anything else. For `client-credentials`, put its
+client ID and secret in `config/dev.json` (see "Configure the API connection").
+
+For `dev-token` instead, get a token yourself:
 
 ```sh
 curl -u "$CLIENT_ID:$CLIENT_SECRET" \
@@ -104,8 +110,8 @@ curl -u "$CLIENT_ID:$CLIENT_SECRET" \
   https://fnreaderapi.com/oauth/token
 ```
 
-Copy `access_token` from the JSON answer. Do this on your own machine: the
-secret stays out of the app and out of the repository.
+Copy `access_token` from the JSON answer into `FN_API_DEV_TOKEN`. The secret
+then stays out of the app, but the token lasts only about an hour.
 
 ## Set up
 
@@ -153,19 +159,23 @@ is a file:
 
 ```sh
 cp config/dev.example.json config/dev.json   # config/*.json is git-ignored
-# edit config/dev.json and paste the development token
+# edit config/dev.json: paste the client ID and secret of a development credential
 ```
+
+`config/dev.json` must never be committed: `.gitignore` keeps it out of git.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `FN_API_BASE_URL` | `https://fnreaderapi.com` | API or proxy base URL (a path prefix is kept) |
-| `FN_API_AUTH` | `dev-token` | `dev-token` or `none` (see above) |
-| `FN_API_DEV_TOKEN` | empty | Bearer token, development only |
+| `FN_API_AUTH` | `dev-token` | `client-credentials`, `dev-token` or `none` (see above) |
+| `FN_API_CLIENT_ID` | empty | Client ID for `client-credentials`, development only |
+| `FN_API_CLIENT_SECRET` | empty | Client secret for `client-credentials`, development only |
+| `FN_API_DEV_TOKEN` | empty | Bearer token for `dev-token`, development only |
 | `FN_API_TIMEOUT_SECONDS` | `75` | Request timeout; values under 70 are raised to 70 |
 | `FN_API_ENVIRONMENT` | `production` | `sandbox` or `production`: the environment this build expects (see below). Any other value is production, and is reported in debug builds. |
 
 In debug builds, the start screen lists configuration problems (for example,
-an empty token).
+an empty token or client secret).
 
 ## Sandbox and Production
 
@@ -399,6 +409,7 @@ lib/
   app.dart                         MaterialApp and theme
   config/api_config.dart           --dart-define settings, 70 s minimum timeout
   auth/token_provider.dart         TokenProvider interface; static-token and no-auth versions
+  auth/client_credentials_token_provider.dart  Gets tokens with a client ID and secret (development only)
   api/fn_reader_api_client.dart    HTTP: URL and encoding, headers, timeout, 401, Retry-After
   models/invoice.dart              invoice resource (all details nullable; decimals as strings)
   models/api_documents.dart        collection document and JSON:API errors
