@@ -1,4 +1,4 @@
-name: fn_invoice_verifier
+name: fn_qr_scanner
 description: Scan the QR code of a DRC normalised invoice and verify it with FN Reader API.
 publish_to: 'none'
 version: 1.0.0+1

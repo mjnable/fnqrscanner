@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fn_invoice_verifier/api/fn_reader_api_client.dart';
-import 'package:fn_invoice_verifier/app.dart';
-import 'package:fn_invoice_verifier/config/api_config.dart';
-import 'package:fn_invoice_verifier/models/api_documents.dart';
-import 'package:fn_invoice_verifier/state/verification_controller.dart';
-import 'package:fn_invoice_verifier/ui/formatting.dart';
-import 'package:fn_invoice_verifier/ui/strings.dart';
-import 'package:fn_invoice_verifier/verification/verification_outcome.dart';
-import 'package:fn_invoice_verifier/verification/verification_service.dart';
+import 'package:fn_qr_scanner/api/fn_reader_api_client.dart';
+import 'package:fn_qr_scanner/app.dart';
+import 'package:fn_qr_scanner/config/api_config.dart';
+import 'package:fn_qr_scanner/models/api_documents.dart';
+import 'package:fn_qr_scanner/state/verification_controller.dart';
+import 'package:fn_qr_scanner/ui/formatting.dart';
+import 'package:fn_qr_scanner/ui/strings.dart';
+import 'package:fn_qr_scanner/verification/verification_outcome.dart';
+import 'package:fn_qr_scanner/verification/verification_service.dart';
 
 import 'fixtures.dart';
 

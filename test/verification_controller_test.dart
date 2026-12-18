@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fn_invoice_verifier/state/verification_controller.dart';
-import 'package:fn_invoice_verifier/verification/verification_outcome.dart';
-import 'package:fn_invoice_verifier/verification/verification_service.dart';
+import 'package:fn_qr_scanner/state/verification_controller.dart';
+import 'package:fn_qr_scanner/verification/verification_outcome.dart';
+import 'package:fn_qr_scanner/verification/verification_service.dart';
 
 import 'fixtures.dart';
 

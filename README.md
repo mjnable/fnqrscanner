@@ -1,4 +1,4 @@
-# FN Invoice Verifier
+# FN QR Scanner
 
 [![CI](https://github.com/mjnable/fnqrscanner/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mjnable/fnqrscanner/actions/workflows/ci.yml)
 
@@ -123,17 +123,19 @@ Requirements:
 - For Android: the Android SDK, from Android Studio or the command-line tools.
 - For iOS: a Mac with Xcode.
 
-This repository holds the Dart code, tests and configuration only. Generate
-the platform folders once, then apply the app's platform settings:
+The `android/` and `ios/` folders are in the repository, with the application
+ID `com.fnreaderapi.fnqrscanner` on both platforms. If they ever need
+regenerating, run:
 
 ```sh
-flutter create . --project-name fn_invoice_verifier --org com.example --platforms android,ios
+flutter create . --project-name fn_qr_scanner --org com.fnreaderapi --platforms android,ios
 dart run tool/configure_platforms.dart
 flutter pub get
 ```
 
-Replace `com.example` with your organisation's reverse domain before
-publishing. `flutter create .` does not overwrite existing files.
+`flutter create .` does not overwrite existing files, but it derives IDs from
+`--org` and `--project-name` (`com.fnreaderapi.fn_qr_scanner`): check that any
+regenerated file still says `com.fnreaderapi.fnqrscanner`.
 [`tool/configure_platforms.dart`](tool/configure_platforms.dart) adds:
 
 - Android: `INTERNET` permission in the main manifest (the generated
@@ -335,7 +337,7 @@ release APK on GitHub Actions. Before building, it runs the analyzer and the
 tests.
 
 - **Publish a release:** push a version tag. The workflow builds
-  `fn-invoice-verifier-1.2.3.apk` with a SHA-256 checksum and attaches both to
+  `fn-qr-scanner-1.2.3.apk` with a SHA-256 checksum and attaches both to
   a GitHub Release named after the tag.
 
   ```sh
@@ -397,9 +399,9 @@ keyPassword=…
 
 `storeFile` is relative to `android/app/`.
 
-Before publishing to Google Play, also replace the placeholder application ID
-`com.example.fn_invoice_verifier` in `android/app/build.gradle.kts`: it can't
-be changed after the first upload.
+The application ID is `com.fnreaderapi.fnqrscanner` (`applicationId` in
+`android/app/build.gradle.kts`, the bundle identifier on iOS). Google Play
+never lets it change after the first upload.
 
 ## Project structure
 

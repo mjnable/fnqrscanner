@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fn_invoice_verifier/api/fn_reader_api_client.dart';
-import 'package:fn_invoice_verifier/models/invoice.dart';
-import 'package:fn_invoice_verifier/verification/verification_outcome.dart';
-import 'package:fn_invoice_verifier/verification/verification_service.dart';
+import 'package:fn_qr_scanner/api/fn_reader_api_client.dart';
+import 'package:fn_qr_scanner/models/invoice.dart';
+import 'package:fn_qr_scanner/verification/verification_outcome.dart';
+import 'package:fn_qr_scanner/verification/verification_service.dart';
 
 import 'fixtures.dart';
 

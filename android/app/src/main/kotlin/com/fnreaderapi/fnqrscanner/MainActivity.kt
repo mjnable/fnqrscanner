@@ -1,4 +1,4 @@
-package com.example.fn_invoice_verifier
+package com.fnreaderapi.fnqrscanner
 
 import io.flutter.embedding.android.FlutterActivity
 

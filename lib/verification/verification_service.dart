@@ -163,5 +163,5 @@ class VerificationService implements InvoiceVerifier {
   // Logs outcomes only: the QR text (and the invoice it identifies) is never
   // logged.
   static void _log(String message) =>
-      developer.log(message, name: 'fn_invoice_verifier.verification');
+      developer.log(message, name: 'fn_qr_scanner.verification');
 }

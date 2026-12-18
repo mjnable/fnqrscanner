@@ -10,7 +10,7 @@
 //          opens the camera) and the display name.
 import 'dart:io';
 
-const appName = 'FN Invoice Verifier';
+const appName = 'FN QR Scanner';
 const cameraUsage =
     'The camera is used only to read the QR code of the invoice to verify.';
 

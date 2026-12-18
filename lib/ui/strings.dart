@@ -1,7 +1,7 @@
 /// All user-facing text, in one place so that a French translation can be
 /// added later (e.g. with flutter_localizations) without touching widgets.
 abstract final class S {
-  static const appName = 'FN Invoice Verifier';
+  static const appName = 'FN QR Scanner';
   static const tagline =
       'Check a DRC normalised invoice against the DGI registry by scanning '
       'its QR code.';
@@ -17,7 +17,7 @@ abstract final class S {
   static const torch = 'Flashlight';
   static const cameraPermissionTitle = 'Camera access needed';
   static const cameraPermissionBody =
-      'FN Invoice Verifier uses the camera only to read invoice QR codes. '
+      'FN QR Scanner uses the camera only to read invoice QR codes. '
       "Allow camera access in your phone's settings, then try again.";
   static const cameraErrorTitle = 'The camera could not start';
   static const cameraErrorBody =

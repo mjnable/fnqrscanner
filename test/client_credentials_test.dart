@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fn_invoice_verifier/api/fn_reader_api_client.dart';
-import 'package:fn_invoice_verifier/auth/client_credentials_token_provider.dart';
-import 'package:fn_invoice_verifier/config/api_config.dart';
+import 'package:fn_qr_scanner/api/fn_reader_api_client.dart';
+import 'package:fn_qr_scanner/auth/client_credentials_token_provider.dart';
+import 'package:fn_qr_scanner/config/api_config.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
