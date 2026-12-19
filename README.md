@@ -34,7 +34,7 @@ https://fnreaderapi.com/openapi.json.
 | `200`, `data: [invoice]`, `status: verified` | **Invoice verified** (green), with the invoice header (seller, NIF, date, client, Code DEF/DGI, total) and **View invoice** / **Share PDF** | — |
 | `200`, `data: [invoice]`, `status: found` | **Invoice verified**, with a note that the registry returned no details | — |
 | `200`, `data: []` | **Invoice not verified** (amber), with SYGDEF's `meta.message` if given. Never called forged. | — |
-| `200` from another environment than the build's (`meta.environment`) | **App set up for another service** (grey). The result is not shown: see [Sandbox and Production](#sandbox-and-production). | No |
+| `200` naming an unknown environment (`meta.environment`) | **Answer not shown** (grey): it could not be labelled official or test. See [Official and test checks](#official-and-test-checks). | No |
 | `400` `invalid-qr` | **Not an invoice QR code** (amber) | — |
 | `503` (`registry-unavailable`) | **Verification unavailable** (blue). Says nothing about the invoice. | Yes, after `Retry-After` |
 | `503` `environment-unavailable` | **Verification unavailable** (blue), saying the service cannot check invoices for this app now | Yes, after `Retry-After` |
@@ -153,8 +153,7 @@ against real people's monthly limits.
 
    ```json
    {
-     "FN_API_BASE_URL": "http://127.0.0.1:8001/scanner",
-     "FN_API_ENVIRONMENT": "sandbox"
+     "FN_API_BASE_URL": "http://127.0.0.1:8001/scanner"
    }
    ```
 
@@ -249,37 +248,41 @@ cp config/dev.example.json config/dev.json   # config/*.json is git-ignored
 | `FN_API_BASE_URL` | `https://fnreaderapi.com/scanner` | The FN QR Scanner backend, ending with `/scanner` (a path prefix is kept). Plain http only for `127.0.0.1` or `localhost`, in debug builds |
 | `FN_API_TIMEOUT_SECONDS` | `75` | Request timeout; values under 70 are raised to 70 |
 | `FN_ZANABLER_URL` | `https://zanabler.com` | Where the account screen sends people to manage or close their Zanabler account |
-| `FN_API_ENVIRONMENT` | `production` | `sandbox` or `production`: the environment this build expects (see below). Any other value is production, and is reported in debug builds. |
 
 In debug builds, the start screen lists configuration problems (for example,
 an address that does not end with `/scanner`, or a setting that is no longer
 used).
 
-## Sandbox and Production
+## Official and test checks
 
-FN Reader API has two environments. **Sandbox** checks invoices on the DGI's
-development SYGDEF, for testing, with 500 requests a month per application;
-**Production** checks them on the live SYGDEF. The API decides the
-environment from the credential behind the token, never from the app, and
-says which one answered in `meta.environment`.
+FN Reader API has two environments. **Production** checks invoices on the
+DGI's live SYGDEF: official results. **Sandbox** checks them on the DGI's
+development SYGDEF, for testing. The FN QR Scanner backend holds a
+credential for each, and FN Reader API decides the environment from the
+credential, never from the app.
 
-The app is built for one of them with `FN_API_ENVIRONMENT`:
+Each signed-in person chooses in their account (**Account → Checks → Test
+checks**):
 
-- **Production** (the default, for every build): results are official.
-- **Sandbox**: every screen says so (a **Sandbox** badge, and a notice that
-  results are tests, not official verifications), and results show the
-  month's sandbox requests (`meta.usage`).
+- **Off** (the default, and again after "Delete my data"): official checks.
+- **On**: test checks, after a confirmation that they are not official.
+  They have their own monthly limit (10 per person, 200 for the whole
+  service), separate from the official one.
 
-An answer from the other environment is **never shown as a result**: the app
-shows **App set up for another service** instead. So a release build can
-not present a test answer as an official verification, even if it is
-connected with a sandbox credential by mistake. An answer without
-`meta.environment` (from the API before environments) counts as production.
+The backend keeps the setting, so it follows the person to every phone, and
+reads it on every scan: a scan never says which environment to use. When
+test checks cannot be chosen (no sandbox credential on the backend), the
+switch is off and says so.
 
-The backend's credential decides the environment: a sandbox credential
-(`fnr_test_…`) on a local backend, and `"FN_API_ENVIRONMENT": "sandbox"` in
-`config/dev.json`, as in `config/dev.example.json`. The live backend serves
-production only, and release builds expect production.
+Every result is labelled by the environment that **answered**
+(`meta.environment`), not by the app's copy of the setting: a test result
+always shows **Test check: … not official verifications**, and an official
+one shows **Official check, from the DGI's registry**. An answer naming an
+unknown environment is not shown at all. While test checks are on, the
+scanner shows a **Test checks** badge and notice.
+
+`FN_API_ENVIRONMENT`, which used to choose the environment at build time, is
+no longer used: debug builds say so if it is still set.
 
 ## Run
 

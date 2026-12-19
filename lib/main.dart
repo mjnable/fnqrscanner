@@ -45,14 +45,17 @@ Future<void> main() async {
 
   final api = FnReaderApiClient(config: config, tokens: session);
   final controller = VerificationController(
-    VerificationService(api, environment: config.environment),
+    // Results are labelled by the environment that answered. The account's
+    // setting is not read from answers: the credential behind an answer
+    // decides its environment, the setting comes from the backend's session
+    // answers.
+    VerificationService(api),
   );
 
   runApp(
     FnInvoiceVerifierApp(
       controller: controller,
       configProblems: config.problems,
-      environment: config.environment,
       session: sessionParts,
     ),
   );

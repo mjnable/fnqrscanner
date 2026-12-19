@@ -29,7 +29,7 @@ class HomeScreen extends StatelessWidget {
   final InvoiceSharer sharer;
   final List<String> configProblems;
 
-  /// The build's environment: a sandbox build is marked on every screen.
+  /// The account's setting: test checks are marked on every screen.
   final ApiEnvironment environment;
 
   Future<void> _scan(BuildContext context) async {

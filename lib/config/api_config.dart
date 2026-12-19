@@ -1,6 +1,7 @@
-/// The FN Reader API environment a build is made for. The API decides the
-/// environment from the credential behind the token, and says which one
-/// answered (`meta.environment`); the app only checks that it is this one.
+/// An FN Reader API environment. Each signed-in person chooses official or
+/// test checks in their account (kept by the backend); every answer says
+/// which environment answered (`meta.environment`), and the app labels each
+/// result with it.
 enum ApiEnvironment {
   /// Test results from the DGI's development SYGDEF: never official ones.
   sandbox,
@@ -27,8 +28,6 @@ class ApiConfig {
     required this.baseUrl,
     required this.requestTimeout,
     this.isReleaseBuild = false,
-    this.environment = ApiEnvironment.production,
-    this.rawEnvironment,
     this.retiredSettings = const [],
     Uri? zanablerUrl,
   }) : _zanablerUrl = zanablerUrl;
@@ -49,16 +48,10 @@ class ApiConfig {
   /// then, whatever [baseUrl] says.
   final bool isReleaseBuild;
 
-  /// The environment this build expects answers from (`FN_API_ENVIRONMENT`).
-  /// Production unless the build says `sandbox`.
-  final ApiEnvironment environment;
-
-  /// The `FN_API_ENVIRONMENT` value as given, kept to report unknown values.
-  final String? rawEnvironment;
-
   /// Settings from the time the app called FN Reader API itself, with a
-  /// token or a credential compiled into the build, that this build still
-  /// sets. They are ignored; debug builds say so.
+  /// token or a credential compiled into the build, or chose its environment
+  /// at build time, that this build still sets. They are ignored; debug
+  /// builds say so.
   final List<String> retiredSettings;
 
   final Uri? _zanablerUrl;
@@ -81,10 +74,6 @@ class ApiConfig {
       'FN_ZANABLER_URL',
       defaultValue: defaultZanablerUrl,
     );
-    const environment = String.fromEnvironment(
-      'FN_API_ENVIRONMENT',
-      defaultValue: 'production',
-    );
     const timeoutSeconds = int.fromEnvironment(
       'FN_API_TIMEOUT_SECONDS',
       defaultValue: 75,
@@ -94,6 +83,8 @@ class ApiConfig {
       if (bool.hasEnvironment('FN_API_DEV_TOKEN')) 'FN_API_DEV_TOKEN',
       if (bool.hasEnvironment('FN_API_CLIENT_ID')) 'FN_API_CLIENT_ID',
       if (bool.hasEnvironment('FN_API_CLIENT_SECRET')) 'FN_API_CLIENT_SECRET',
+      // The account's setting chooses official or test checks now.
+      if (bool.hasEnvironment('FN_API_ENVIRONMENT')) 'FN_API_ENVIRONMENT',
     ];
 
     const timeout = Duration(seconds: timeoutSeconds);
@@ -101,11 +92,6 @@ class ApiConfig {
       baseUrl: Uri.parse(base.trim()),
       isReleaseBuild: const bool.fromEnvironment('dart.vm.product'),
       requestTimeout: timeout < minimumTimeout ? minimumTimeout : timeout,
-      // An unknown value is production, the environment of real invoices;
-      // the mistake is reported in debug builds.
-      environment:
-          ApiEnvironment.parse(environment) ?? ApiEnvironment.production,
-      rawEnvironment: environment,
       retiredSettings: retired,
       zanablerUrl: Uri.tryParse(zanabler.trim()),
     );
@@ -129,12 +115,6 @@ class ApiConfig {
         '/scanner (for example https://fnreaderapi.com/scanner).',
       );
     }
-    if (rawEnvironment != null &&
-        ApiEnvironment.parse(rawEnvironment) == null) {
-      problems.add(
-        'FN_API_ENVIRONMENT must be "sandbox" or "production"; using "production".',
-      );
-    }
     if (zanablerUrl.scheme != 'https' || zanablerUrl.host.isEmpty) {
       problems.add('FN_ZANABLER_URL should be an https address.');
     }
@@ -143,7 +123,8 @@ class ApiConfig {
       problems.add(
         '${retiredSettings.join(', ')} ${one ? 'is' : 'are'} no longer used: '
         'the app signs people in through the FN QR Scanner backend and holds '
-        'no API credential. Remove ${one ? 'it' : 'them'} from '
+        'no API credential, and each account chooses official or test checks. '
+        'Remove ${one ? 'it' : 'them'} from '
         'config/dev.json.',
       );
     }

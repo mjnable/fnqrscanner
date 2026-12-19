@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../api/fn_reader_api_client.dart';
+import '../config/api_config.dart';
 import 'secret_store.dart';
 import 'token_provider.dart';
 
@@ -41,10 +42,37 @@ final class SignedOut extends SessionState {
 }
 
 final class SignedIn extends SessionState {
-  const SignedIn(this.name);
+  const SignedIn(
+    this.name, {
+    this.environment = ApiEnvironment.production,
+    this.sandboxAvailable = false,
+  });
 
   /// The Zanabler account's name; may be empty.
   final String name;
+
+  /// The account's setting, kept by the backend: official checks
+  /// (production) or test checks (sandbox). The backend reads it on every
+  /// scan; this is the app's copy, to show it, refreshed from the backend's
+  /// session answers (sign-in, each token refresh, the setting's own route).
+  /// Never inferred from a scan's answer: the credential behind that answer
+  /// decides its environment.
+  final ApiEnvironment environment;
+
+  /// Whether test checks can be chosen now.
+  final bool sandboxAvailable;
+}
+
+/// The end of a change of the official / test checks setting.
+enum EnvironmentChoice {
+  changed,
+
+  /// Test checks cannot be chosen now: nothing changed.
+  unavailable,
+
+  /// The backend could not be reached or did not confirm: nothing is known
+  /// to have changed.
+  failed,
 }
 
 /// The end of a sign-in attempt.
@@ -97,6 +125,8 @@ class ScannerSession extends ChangeNotifier implements TokenProvider {
 
   static const String refreshTokenKey = 'scanner.refresh_token';
   static const String nameKey = 'scanner.name';
+  static const String environmentKey = 'scanner.environment';
+  static const String sandboxAvailableKey = 'scanner.sandbox_available';
 
   /// The backend the stored token belongs to: a token is never sent to
   /// another server, even if a later build points elsewhere.
@@ -164,7 +194,12 @@ class ScannerSession extends ChangeNotifier implements TokenProvider {
       _set(const SignedOut());
       return;
     }
-    _set(SignedIn(await _read(nameKey) ?? ''));
+    _set(SignedIn(
+      await _read(nameKey) ?? '',
+      environment: ApiEnvironment.parse(await _read(environmentKey)) ??
+          ApiEnvironment.production,
+      sandboxAvailable: await _read(sandboxAvailableKey) == '1',
+    ));
   }
 
   /// Trades a one-time sign-in [code] for this device's tokens.
@@ -250,6 +285,66 @@ class ScannerSession extends ChangeNotifier implements TokenProvider {
     return DeleteResult.deleted;
   }
 
+  /// Changes the account's setting: official checks ([ApiEnvironment.production])
+  /// or test checks ([ApiEnvironment.sandbox]). The backend keeps it for every
+  /// phone the person uses; scans never carry it.
+  Future<EnvironmentChoice> chooseEnvironment(ApiEnvironment environment) async {
+    if (_state is! SignedIn) return EnvironmentChoice.failed;
+    var token = await _tokenOrNull();
+    if (token == null) return EnvironmentChoice.failed;
+    final body = {'environment': environment.name};
+    try {
+      var response = await _put('/api/me/environment', token, body);
+      if (response.statusCode == 401 && await refreshAfterUnauthorized()) {
+        token = await _tokenOrNull();
+        if (token == null) return EnvironmentChoice.failed;
+        response = await _put('/api/me/environment', token, body);
+      }
+      if (response.statusCode == 409) {
+        await _keepSetting(sandboxAvailable: false);
+        return EnvironmentChoice.unavailable;
+      }
+      final json = response.statusCode == 200 ? _decode(response) : null;
+      final chosen = json is Map<String, Object?> && json['environment'] is String
+          ? ApiEnvironment.parse(json['environment']! as String)
+          : null;
+      if (chosen == null) {
+        _log('Environment change refused: HTTP ${response.statusCode}');
+        return EnvironmentChoice.failed;
+      }
+      await _keepSetting(
+        environment: chosen,
+        sandboxAvailable: (json as Map<String, Object?>)['sandbox_available'] == true,
+      );
+      return chosen == environment
+          ? EnvironmentChoice.changed
+          : EnvironmentChoice.failed;
+    } on ApiTransportException catch (e) {
+      _log('Environment change: no answer ($e)');
+      return EnvironmentChoice.failed;
+    }
+  }
+
+  Future<void> _keepSetting({
+    ApiEnvironment? environment,
+    bool? sandboxAvailable,
+  }) async {
+    final state = _state;
+    if (state is! SignedIn) return;
+    final next = SignedIn(
+      state.name,
+      environment: environment ?? state.environment,
+      sandboxAvailable: sandboxAvailable ?? state.sandboxAvailable,
+    );
+    try {
+      await _store.write(environmentKey, next.environment.name);
+      await _store.write(sandboxAvailableKey, next.sandboxAvailable ? '1' : '0');
+    } on Object catch (e) {
+      _log('Could not keep the setting: ${e.runtimeType}');
+    }
+    if (_state is SignedIn) _set(next);
+  }
+
   Future<String?> _tokenOrNull() async {
     try {
       return await accessToken();
@@ -302,10 +397,19 @@ class ScannerSession extends ChangeNotifier implements TokenProvider {
     final user = json['user'];
     final rawName = user is Map<String, Object?> ? user['name'] : null;
     final name = rawName is String ? _cleanName(rawName) : '';
+    final rawEnvironment = user is Map<String, Object?> ? user['environment'] : null;
+    final environment = (rawEnvironment is String
+            ? ApiEnvironment.parse(rawEnvironment)
+            : null) ??
+        ApiEnvironment.production;
+    final sandboxAvailable =
+        user is Map<String, Object?> && user['sandbox_available'] == true;
 
     await _store.write(refreshTokenKey, refresh);
     await _store.write(baseKey, _base);
     await _store.write(nameKey, name);
+    await _store.write(environmentKey, environment.name);
+    await _store.write(sandboxAvailableKey, sandboxAvailable ? '1' : '0');
 
     final lifetime = Duration(
       seconds: expiresIn is int && expiresIn > 0 ? expiresIn : 300,
@@ -314,7 +418,11 @@ class ScannerSession extends ChangeNotifier implements TokenProvider {
     _renewAt = _now().add(
       lifetime > expiryMargin * 2 ? lifetime - expiryMargin : lifetime ~/ 2,
     );
-    _set(SignedIn(name));
+    _set(SignedIn(
+      name,
+      environment: environment,
+      sandboxAvailable: sandboxAvailable,
+    ));
     return true;
   }
 
@@ -326,7 +434,13 @@ class ScannerSession extends ChangeNotifier implements TokenProvider {
   Future<void> _forget() async {
     _accessToken = null;
     _renewAt = null;
-    for (final key in const [refreshTokenKey, nameKey, baseKey]) {
+    for (final key in const [
+      refreshTokenKey,
+      nameKey,
+      baseKey,
+      environmentKey,
+      sandboxAvailableKey,
+    ]) {
       try {
         await _store.delete(key);
       } on Object catch (e) {
@@ -368,6 +482,21 @@ class ScannerSession extends ChangeNotifier implements TokenProvider {
           ..headers['Accept'] = 'application/json';
         return http.Response.fromStream(await _http.send(request));
       });
+
+  Future<http.Response> _put(
+    String path,
+    String token,
+    Map<String, String> body,
+  ) =>
+      _guard(() => _http.put(
+            Uri.parse('$_base$path'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode(body),
+          ));
 
   Future<http.Response> _guard(Future<http.Response> Function() send) async {
     if (!_secure) {
