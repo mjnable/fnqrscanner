@@ -4,5 +4,6 @@
   "FN_API_CLIENT_ID": "paste-the-client-id-here",
   "FN_API_CLIENT_SECRET": "paste-the-client-secret-here",
   "FN_API_TIMEOUT_SECONDS": "75",
-  "FN_API_ENVIRONMENT": "production"
+  "FN_API_ENVIRONMENT": "production",
+  "FN_ZANABLER_URL": "https://zanabler.com"
 }

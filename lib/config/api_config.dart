@@ -12,14 +12,21 @@ enum AuthMode {
   clientCredentials,
 
   /// Sends no credentials. For a proxy that adds them server-side.
-  none;
+  none,
 
-  /// The mode named [value] (`dev-token`, `client-credentials` or `none`),
-  /// or null.
+  /// Signs people in with their Zanabler account through the FN QR Scanner
+  /// backend ([ApiConfig.baseUrl] is then `…/scanner`). The app holds no
+  /// API credential: only the person's own tokens, in secure storage. The
+  /// mode for release builds.
+  session;
+
+  /// The mode named [value] (`dev-token`, `client-credentials`, `none` or
+  /// `session`), or null.
   static AuthMode? parse(String? value) => switch (value?.trim()) {
         'dev-token' => AuthMode.devToken,
         'client-credentials' => AuthMode.clientCredentials,
         'none' => AuthMode.none,
+        'session' => AuthMode.session,
         _ => null,
       };
 }
@@ -56,7 +63,19 @@ class ApiConfig {
     this.environment = ApiEnvironment.production,
     this.rawAuthMode,
     this.rawEnvironment,
-  });
+    Uri? zanablerUrl,
+  }) : _zanablerUrl = zanablerUrl;
+
+  static const String defaultZanablerUrl = 'https://zanabler.com';
+
+  final Uri? _zanablerUrl;
+
+  /// Zanabler, where people manage or close their account
+  /// (`FN_ZANABLER_URL`). The app never changes account details itself.
+  Uri get zanablerUrl => _zanablerUrl ?? Uri.parse(defaultZanablerUrl);
+
+  /// Whether people sign in with their Zanabler account ([AuthMode.session]).
+  bool get usesSession => authMode == AuthMode.session;
 
   /// FN Reader API asks clients to wait at least 70 seconds for an invoice
   /// check: the registry (SYGDEF) behind it can be slow.
@@ -103,6 +122,10 @@ class ApiConfig {
     const token = String.fromEnvironment('FN_API_DEV_TOKEN');
     const clientId = String.fromEnvironment('FN_API_CLIENT_ID');
     const clientSecret = String.fromEnvironment('FN_API_CLIENT_SECRET');
+    const zanabler = String.fromEnvironment(
+      'FN_ZANABLER_URL',
+      defaultValue: defaultZanablerUrl,
+    );
     const environment = String.fromEnvironment(
       'FN_API_ENVIRONMENT',
       defaultValue: 'production',
@@ -127,6 +150,7 @@ class ApiConfig {
           ApiEnvironment.parse(environment) ?? ApiEnvironment.production,
       rawAuthMode: auth,
       rawEnvironment: environment,
+      zanablerUrl: Uri.tryParse(zanabler.trim()),
     );
   }
 
@@ -140,7 +164,8 @@ class ApiConfig {
     }
     if (rawAuthMode != null && AuthMode.parse(rawAuthMode) == null) {
       problems.add(
-        'FN_API_AUTH must be "dev-token", "client-credentials" or "none"; '
+        'FN_API_AUTH must be "dev-token", "client-credentials", "none" or '
+        '"session"; '
         'using "dev-token".',
       );
     }
@@ -168,6 +193,17 @@ class ApiConfig {
           'requests will be refused (401). See README, "Configure the API '
           'connection".',
         );
+      }
+    }
+    if (authMode == AuthMode.session) {
+      if (!baseUrl.path.replaceFirst(RegExp(r'/+$'), '').endsWith('/scanner')) {
+        problems.add(
+          'FN_API_AUTH=session needs the FN QR Scanner backend: FN_API_BASE_URL '
+          'should end with /scanner (for example https://fnreaderapi.com/scanner).',
+        );
+      }
+      if (zanablerUrl.scheme != 'https' || zanablerUrl.host.isEmpty) {
+        problems.add('FN_ZANABLER_URL should be an https address.');
       }
     }
     return problems;

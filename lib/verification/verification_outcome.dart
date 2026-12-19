@@ -85,6 +85,14 @@ enum TechnicalProblem {
   /// The sandbox's checks for the month are used up (`quota-exceeded`).
   quotaExceeded,
 
+  /// The person's own monthly limit is reached (FN QR Scanner backend,
+  /// `quota-exceeded` with scope `user`).
+  userLimitReached,
+
+  /// The service's monthly capacity is used up (FN QR Scanner backend,
+  /// `quota-exceeded` with scope `service`).
+  serviceFull,
+
   /// The answer came from another environment than the build's: never shown
   /// as a result (a sandbox answer is not an official verification).
   environmentMismatch,
@@ -113,6 +121,8 @@ final class VerificationFailed extends VerificationOutcome {
   bool get isRetryable => switch (problem) {
         TechnicalProblem.authentication ||
         TechnicalProblem.quotaExceeded ||
+        TechnicalProblem.userLimitReached ||
+        TechnicalProblem.serviceFull ||
         TechnicalProblem.environmentMismatch =>
           false,
         _ => true,

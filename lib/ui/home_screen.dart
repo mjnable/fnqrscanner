@@ -16,9 +16,14 @@ class HomeScreen extends StatelessWidget {
     required this.sharer,
     this.configProblems = const [],
     this.environment = ApiEnvironment.production,
+    this.onOpenAccount,
   });
 
   final VerificationController controller;
+
+  /// Signed-in builds: opens the account screen; also shows the person's
+  /// own usage on results.
+  final VoidCallback? onOpenAccount;
 
   /// Shares a verified invoice as a PDF.
   final InvoiceSharer sharer;
@@ -51,6 +56,12 @@ class HomeScreen extends StatelessWidget {
                 label: Text(S.sandboxBadge),
               ),
             ),
+          if (onOpenAccount != null)
+            IconButton(
+              onPressed: onOpenAccount,
+              icon: const Icon(Icons.account_circle_outlined),
+              tooltip: S.account,
+            ),
         ],
       ),
       body: SafeArea(
@@ -76,6 +87,7 @@ class HomeScreen extends StatelessWidget {
                   onScanAnother: () => _scan(context),
                   sharer: sharer,
                   environment: environment,
+                  personalUsage: onOpenAccount != null,
                 ),
             },
           ),

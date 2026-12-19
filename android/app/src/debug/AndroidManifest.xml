@@ -4,4 +4,21 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: a local FN Reader API at http://127.0.0.1:8001,
+         reached from the emulator through `adb reverse` (see README). -->
+    <application android:usesCleartextTraffic="true">
+        <activity android:name=".MainActivity">
+            <!-- Not verifiable over http: approve it once with
+                 `adb shell pm set-app-links-user-selection` (see README). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="http"
+                      android:host="127.0.0.1"
+                      android:port="8001"
+                      android:path="/scanner/app/signed-in"/>
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>

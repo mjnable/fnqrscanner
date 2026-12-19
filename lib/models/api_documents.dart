@@ -99,12 +99,22 @@ class InvoiceCollectionDocument {
 /// One JSON:API error object. Decide on [code] (stable); [detail] is for
 /// people and may change.
 class ApiError {
-  const ApiError({this.status, this.code, this.title, this.detail});
+  const ApiError({
+    this.status,
+    this.code,
+    this.title,
+    this.detail,
+    this.scope,
+  });
 
   final String? status;
   final String? code;
   final String? title;
   final String? detail;
+
+  /// `meta.scope` from the FN QR Scanner backend: `user` when the person's
+  /// own limit is reached, `service` when the service's is.
+  final String? scope;
 
   /// The `errors` of an error document, or an empty list when [json] has none.
   static List<ApiError> listFrom(Object? json) {
@@ -118,6 +128,12 @@ class ApiError {
           code: e['code'] is String ? e['code']! as String : null,
           title: e['title'] is String ? e['title']! as String : null,
           detail: e['detail'] is String ? e['detail']! as String : null,
+          scope: switch (e['meta']) {
+            {'scope': final String scope} when scope == 'user' ||
+                scope == 'service' =>
+              scope,
+            _ => null,
+          },
         ),
     ];
   }

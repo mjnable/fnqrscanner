@@ -59,11 +59,14 @@ class FnReaderApiClient {
   final DateTime Function() _now;
 
   /// `GET /api/invoices?filter[qr]=<URL-encoded QR text>`: the QR text goes
-  /// in unchanged, only percent-encoded.
+  /// in unchanged, only percent-encoded. With [AuthMode.session], the FN QR
+  /// Scanner backend's `GET /scanner/api/invoices?qr=…`, which answers in the
+  /// same shape.
   Uri scanInvoiceUri(String qrText) {
     final base = _config.baseUrl.toString().replaceFirst(RegExp(r'/+$'), '');
+    final parameter = _config.usesSession ? 'qr' : 'filter%5Bqr%5D';
     return Uri.parse(
-      '$base/api/invoices?filter%5Bqr%5D=${Uri.encodeComponent(qrText)}',
+      '$base/api/invoices?$parameter=${Uri.encodeComponent(qrText)}',
     );
   }
 
