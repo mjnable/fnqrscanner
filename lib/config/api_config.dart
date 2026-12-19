@@ -1,36 +1,3 @@
-/// How the app authenticates to the server at [ApiConfig.baseUrl].
-enum AuthMode {
-  /// Sends a bearer access token supplied at build time (`FN_API_DEV_TOKEN`).
-  /// For development only: such tokens expire after about an hour and are
-  /// readable by anyone who has the build.
-  devToken,
-
-  /// Gets its own tokens with an API credential's client ID and secret
-  /// (`FN_API_CLIENT_ID`, `FN_API_CLIENT_SECRET`), renewing them as needed.
-  /// For development only: the secret is compiled into the build, so anyone
-  /// who has the build can extract it. Refused in release builds.
-  clientCredentials,
-
-  /// Sends no credentials. For a proxy that adds them server-side.
-  none,
-
-  /// Signs people in with their Zanabler account through the FN QR Scanner
-  /// backend ([ApiConfig.baseUrl] is then `…/scanner`). The app holds no
-  /// API credential: only the person's own tokens, in secure storage. The
-  /// mode for release builds.
-  session;
-
-  /// The mode named [value] (`dev-token`, `client-credentials`, `none` or
-  /// `session`), or null.
-  static AuthMode? parse(String? value) => switch (value?.trim()) {
-        'dev-token' => AuthMode.devToken,
-        'client-credentials' => AuthMode.clientCredentials,
-        'none' => AuthMode.none,
-        'session' => AuthMode.session,
-        _ => null,
-      };
-}
-
 /// The FN Reader API environment a build is made for. The API decides the
 /// environment from the credential behind the token, and says which one
 /// answered (`meta.environment`); the app only checks that it is this one.
@@ -49,24 +16,50 @@ enum ApiEnvironment {
       };
 }
 
-/// FN Reader API connection settings, read from `--dart-define` values so
-/// that nothing about the connection lives in UI code.
+/// Connection settings, read from `--dart-define` values so that nothing
+/// about the connection lives in UI code.
+///
+/// The app talks only to the FN QR Scanner backend ([baseUrl], `…/scanner`),
+/// with the person's own session after they sign in with their Zanabler
+/// account. It holds no API credential: the backend holds the scanner's.
 class ApiConfig {
   const ApiConfig({
     required this.baseUrl,
-    required this.authMode,
-    required this.devAccessToken,
     required this.requestTimeout,
-    this.clientId = '',
-    this.clientSecret = '',
     this.isReleaseBuild = false,
     this.environment = ApiEnvironment.production,
-    this.rawAuthMode,
     this.rawEnvironment,
+    this.retiredSettings = const [],
     Uri? zanablerUrl,
   }) : _zanablerUrl = zanablerUrl;
 
   static const String defaultZanablerUrl = 'https://zanabler.com';
+
+  static const String defaultBaseUrl = 'https://fnreaderapi.com/scanner';
+
+  /// FN Reader API asks clients to wait at least 70 seconds for an invoice
+  /// check: the registry (SYGDEF) behind it can be slow.
+  static const Duration minimumTimeout = Duration(seconds: 70);
+
+  /// The FN QR Scanner backend (`FN_API_BASE_URL`), ending with `/scanner`.
+  final Uri baseUrl;
+  final Duration requestTimeout;
+
+  /// Whether this is a release build (`flutter build --release`): only https
+  /// then, whatever [baseUrl] says.
+  final bool isReleaseBuild;
+
+  /// The environment this build expects answers from (`FN_API_ENVIRONMENT`).
+  /// Production unless the build says `sandbox`.
+  final ApiEnvironment environment;
+
+  /// The `FN_API_ENVIRONMENT` value as given, kept to report unknown values.
+  final String? rawEnvironment;
+
+  /// Settings from the time the app called FN Reader API itself, with a
+  /// token or a credential compiled into the build, that this build still
+  /// sets. They are ignored; debug builds say so.
+  final List<String> retiredSettings;
 
   final Uri? _zanablerUrl;
 
@@ -74,54 +67,16 @@ class ApiConfig {
   /// (`FN_ZANABLER_URL`). The app never changes account details itself.
   Uri get zanablerUrl => _zanablerUrl ?? Uri.parse(defaultZanablerUrl);
 
-  /// Whether people sign in with their Zanabler account ([AuthMode.session]).
-  bool get usesSession => authMode == AuthMode.session;
-
-  /// FN Reader API asks clients to wait at least 70 seconds for an invoice
-  /// check: the registry (SYGDEF) behind it can be slow.
-  static const Duration minimumTimeout = Duration(seconds: 70);
-
-  static const String defaultBaseUrl = 'https://fnreaderapi.com';
-
-  final Uri baseUrl;
-  final AuthMode authMode;
-  final String devAccessToken;
-  final Duration requestTimeout;
-
-  /// The API credential for [AuthMode.clientCredentials]. Development only.
-  final String clientId;
-  final String clientSecret;
-
-  /// Whether this is a release build (`flutter build --release`), where
-  /// [AuthMode.clientCredentials] is refused.
-  final bool isReleaseBuild;
-
-  /// Whether the app may use [clientId] and [clientSecret]: only in debug
-  /// and profile builds, so that no release build ever works with a
-  /// credential anyone could extract from it.
-  bool get allowsClientCredentials =>
-      authMode == AuthMode.clientCredentials && !isReleaseBuild;
-
-  /// The environment this build expects answers from (`FN_API_ENVIRONMENT`).
-  /// Production unless the build says `sandbox`.
-  final ApiEnvironment environment;
-
-  /// The `FN_API_AUTH` value as given, kept to report unknown values.
-  final String? rawAuthMode;
-
-  /// The `FN_API_ENVIRONMENT` value as given, kept to report unknown values.
-  final String? rawEnvironment;
+  /// Whether [baseUrl] is a server on this computer or emulator, the only
+  /// place plain http is meant for (debug builds, against local servers).
+  bool get isLocalServer =>
+      baseUrl.host == '127.0.0.1' || baseUrl.host == 'localhost';
 
   factory ApiConfig.fromEnvironment() {
     const base = String.fromEnvironment(
       'FN_API_BASE_URL',
       defaultValue: defaultBaseUrl,
     );
-    const auth =
-        String.fromEnvironment('FN_API_AUTH', defaultValue: 'dev-token');
-    const token = String.fromEnvironment('FN_API_DEV_TOKEN');
-    const clientId = String.fromEnvironment('FN_API_CLIENT_ID');
-    const clientSecret = String.fromEnvironment('FN_API_CLIENT_SECRET');
     const zanabler = String.fromEnvironment(
       'FN_ZANABLER_URL',
       defaultValue: defaultZanablerUrl,
@@ -134,22 +89,24 @@ class ApiConfig {
       'FN_API_TIMEOUT_SECONDS',
       defaultValue: 75,
     );
+    const retired = [
+      if (bool.hasEnvironment('FN_API_AUTH')) 'FN_API_AUTH',
+      if (bool.hasEnvironment('FN_API_DEV_TOKEN')) 'FN_API_DEV_TOKEN',
+      if (bool.hasEnvironment('FN_API_CLIENT_ID')) 'FN_API_CLIENT_ID',
+      if (bool.hasEnvironment('FN_API_CLIENT_SECRET')) 'FN_API_CLIENT_SECRET',
+    ];
 
     const timeout = Duration(seconds: timeoutSeconds);
     return ApiConfig(
       baseUrl: Uri.parse(base.trim()),
-      authMode: AuthMode.parse(auth) ?? AuthMode.devToken,
-      devAccessToken: token.trim(),
-      clientId: clientId.trim(),
-      clientSecret: clientSecret.trim(),
       isReleaseBuild: const bool.fromEnvironment('dart.vm.product'),
       requestTimeout: timeout < minimumTimeout ? minimumTimeout : timeout,
       // An unknown value is production, the environment of real invoices;
       // the mistake is reported in debug builds.
       environment:
           ApiEnvironment.parse(environment) ?? ApiEnvironment.production,
-      rawAuthMode: auth,
       rawEnvironment: environment,
+      retiredSettings: retired,
       zanablerUrl: Uri.tryParse(zanabler.trim()),
     );
   }
@@ -159,14 +116,17 @@ class ApiConfig {
     final problems = <String>[];
     if (!baseUrl.hasScheme || baseUrl.host.isEmpty) {
       problems.add('FN_API_BASE_URL is not an absolute URL: "$baseUrl".');
-    } else if (baseUrl.scheme != 'https') {
-      problems.add('FN_API_BASE_URL should use https.');
-    }
-    if (rawAuthMode != null && AuthMode.parse(rawAuthMode) == null) {
+    } else if (baseUrl.scheme != 'https' &&
+        !(baseUrl.scheme == 'http' && isLocalServer && !isReleaseBuild)) {
       problems.add(
-        'FN_API_AUTH must be "dev-token", "client-credentials", "none" or '
-        '"session"; '
-        'using "dev-token".',
+        'FN_API_BASE_URL should use https (plain http only for a local '
+        'server, 127.0.0.1 or localhost, in a debug build).',
+      );
+    }
+    if (!baseUrl.path.replaceFirst(RegExp(r'/+$'), '').endsWith('/scanner')) {
+      problems.add(
+        'FN_API_BASE_URL should be the FN QR Scanner backend, ending with '
+        '/scanner (for example https://fnreaderapi.com/scanner).',
       );
     }
     if (rawEnvironment != null &&
@@ -175,36 +135,17 @@ class ApiConfig {
         'FN_API_ENVIRONMENT must be "sandbox" or "production"; using "production".',
       );
     }
-    if (authMode == AuthMode.devToken && devAccessToken.isEmpty) {
+    if (zanablerUrl.scheme != 'https' || zanablerUrl.host.isEmpty) {
+      problems.add('FN_ZANABLER_URL should be an https address.');
+    }
+    if (retiredSettings.isNotEmpty) {
+      final one = retiredSettings.length == 1;
       problems.add(
-        'FN_API_DEV_TOKEN is empty: verification requests will be refused '
-        '(401). See README, "Configure the API connection".',
+        '${retiredSettings.join(', ')} ${one ? 'is' : 'are'} no longer used: '
+        'the app signs people in through the FN QR Scanner backend and holds '
+        'no API credential. Remove ${one ? 'it' : 'them'} from '
+        'config/dev.json.',
       );
-    }
-    if (authMode == AuthMode.clientCredentials) {
-      if (isReleaseBuild) {
-        problems.add(
-          'FN_API_AUTH=client-credentials is refused in release builds: '
-          'the secret could be extracted from the app. Use a debug build.',
-        );
-      } else if (clientId.isEmpty || clientSecret.isEmpty) {
-        problems.add(
-          'FN_API_CLIENT_ID or FN_API_CLIENT_SECRET is empty: verification '
-          'requests will be refused (401). See README, "Configure the API '
-          'connection".',
-        );
-      }
-    }
-    if (authMode == AuthMode.session) {
-      if (!baseUrl.path.replaceFirst(RegExp(r'/+$'), '').endsWith('/scanner')) {
-        problems.add(
-          'FN_API_AUTH=session needs the FN QR Scanner backend: FN_API_BASE_URL '
-          'should end with /scanner (for example https://fnreaderapi.com/scanner).',
-        );
-      }
-      if (zanablerUrl.scheme != 'https' || zanablerUrl.host.isEmpty) {
-        problems.add('FN_ZANABLER_URL should be an https address.');
-      }
     }
     return problems;
   }

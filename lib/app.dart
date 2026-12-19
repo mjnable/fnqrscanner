@@ -14,7 +14,7 @@ import 'ui/strings.dart';
 /// The brand colour: a deep blue.
 const Color brandColor = Color(0xFF0B4F9C);
 
-/// What a signed-in build ([AuthMode.session]) needs.
+/// What signing in needs: the session, the sign-in flow and the phone.
 class SessionParts {
   const SessionParts({
     required this.session,

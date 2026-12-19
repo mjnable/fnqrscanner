@@ -192,9 +192,7 @@ void main() {
 
     test('an unknown value is reported', () {
       final config = ApiConfig(
-        baseUrl: Uri.parse('https://fnreaderapi.com'),
-        authMode: AuthMode.none,
-        devAccessToken: '',
+        baseUrl: Uri.parse('https://fnreaderapi.com/scanner'),
         requestTimeout: ApiConfig.minimumTimeout,
         rawEnvironment: 'staging',
       );

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fn_qr_scanner/api/fn_reader_api_client.dart';
-import 'package:fn_qr_scanner/auth/token_provider.dart';
+import 'support/fake_tokens.dart';
 import 'package:fn_qr_scanner/config/api_config.dart';
 import 'package:fn_qr_scanner/invoice_document/invoice_sharer.dart';
 import 'package:fn_qr_scanner/invoice_document/receipt.dart';
@@ -69,7 +69,8 @@ void main() {
       final outcome = VerificationService.interpret(_quota({'scope': 'user'}));
       expect(outcome.isRetryable, isFalse);
       expect(
-          VerificationService.interpret(_quota({'scope': 'service'})).isRetryable,
+          VerificationService.interpret(_quota({'scope': 'service'}))
+              .isRetryable,
           isFalse);
     });
 
@@ -85,12 +86,10 @@ void main() {
   });
 
   group('the request', () {
-    test('a signed-in build sends the QR text in qr=, to the backend', () {
+    test('the QR text goes in qr=, to the backend', () {
       final client = FnReaderApiClient(
         config: ApiConfig(
           baseUrl: Uri.parse('https://fnreaderapi.com/scanner/'),
-          authMode: AuthMode.session,
-          devAccessToken: '',
           requestTimeout: const Duration(seconds: 75),
         ),
         tokens: const NoAuthTokenProvider(),
@@ -104,22 +103,47 @@ void main() {
     ApiConfig config(String base, {String zanabler = 'https://zanabler.com'}) =>
         ApiConfig(
           baseUrl: Uri.parse(base),
-          authMode: AuthMode.session,
-          devAccessToken: '',
           requestTimeout: const Duration(seconds: 75),
           zanablerUrl: Uri.parse(zanabler),
         );
-
-    test('"session" is a mode', () {
-      expect(AuthMode.parse('session'), AuthMode.session);
-      expect(AuthMode.parse('Session'), isNull);
-    });
 
     test('the backend address must end with /scanner', () {
       expect(config('https://fnreaderapi.com/scanner').problems, isEmpty);
       expect(config('https://fnreaderapi.com/scanner/').problems, isEmpty);
       expect(config('https://fnreaderapi.com').problems.single,
           contains('/scanner'));
+    });
+
+    test('plain http only for a local server, in a debug build', () {
+      expect(config('http://127.0.0.1:8001/scanner').problems, isEmpty);
+      expect(config('http://localhost:8001/scanner').problems, isEmpty);
+      expect(config('http://fnreaderapi.com/scanner').problems.single,
+          contains('https'));
+      expect(
+          ApiConfig(
+            baseUrl: Uri.parse('http://127.0.0.1:8001/scanner'),
+            requestTimeout: const Duration(seconds: 75),
+            isReleaseBuild: true,
+          ).problems.single,
+          contains('https'));
+    });
+
+    test('the old credential settings are reported as unused', () {
+      final problems = ApiConfig(
+        baseUrl: Uri.parse('https://fnreaderapi.com/scanner'),
+        requestTimeout: const Duration(seconds: 75),
+        retiredSettings: const ['FN_API_CLIENT_ID', 'FN_API_CLIENT_SECRET'],
+      ).problems;
+      expect(
+          problems.single,
+          contains(
+              'FN_API_CLIENT_ID, FN_API_CLIENT_SECRET are no longer used'));
+    });
+
+    test('the default backend is the live FN QR Scanner backend', () {
+      expect(ApiConfig.defaultBaseUrl, 'https://fnreaderapi.com/scanner');
+      final built = ApiConfig.fromEnvironment();
+      expect(built.retiredSettings, isEmpty);
     });
 
     test('Zanabler must be https', () {
@@ -135,8 +159,6 @@ void main() {
       expect(
           ApiConfig(
             baseUrl: Uri.parse('https://fnreaderapi.com/scanner'),
-            authMode: AuthMode.session,
-            devAccessToken: '',
             requestTimeout: const Duration(seconds: 75),
           ).zanablerUrl.toString(),
           'https://zanabler.com');
