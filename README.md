@@ -98,8 +98,15 @@ not depend on how a token is obtained.
 | `client-credentials` | Gets its own bearer tokens with `FN_API_CLIENT_ID` and `FN_API_CLIENT_SECRET` at `POST /oauth/token`, reuses each until a minute before it expires, and gets a new one after a 401 | **Development only: the easiest way to test.** The secret is compiled into the build, so anyone who has that build can extract it and use your credential. Debug and profile builds only: release builds refuse this mode (scans end on "App not authorised"), and the release workflow fails if it is set. Never share such a build; if one leaks, revoke the credential in the developer portal. |
 | `dev-token` (default) | Sends `FN_API_DEV_TOKEN` as the bearer token | **Development only.** The token expires after about an hour, and it is compiled into the build, so anyone who has that build can read it. Never distribute such a build. |
 | `none` | Sends no `Authorization` header | For a proxy that adds the credential server-side (route 1 below) |
+| `session` | People sign in with their Zanabler account; the app sends their own short-lived token to the FN QR Scanner backend (`FN_API_BASE_URL=https://fnreaderapi.com/scanner`) | **Release builds.** The app holds no API credential. See [Signing in](#signing-in-fn_api_authsession). |
 
 ### Routes to production (one is needed)
+
+Route 1 now exists: the **FN QR Scanner backend**, a module of FN Reader API
+served at `https://fnreaderapi.com/scanner`. It holds the credential, signs
+people in with Zanabler and gives each person a monthly allowance. Builds use
+it with `FN_API_AUTH=session` (see [Signing in](#signing-in-fn_api_authsession)).
+The other routes are kept below for reference.
 
 1. **A proxy you run.** It holds the client secret, gets and refreshes tokens,
    and forwards `GET /api/invoices?filter[qr]=…` unchanged, returning FN Reader
@@ -135,6 +142,95 @@ curl -u "$CLIENT_ID:$CLIENT_SECRET" \
 
 Copy `access_token` from the JSON answer into `FN_API_DEV_TOKEN`. The secret
 then stays out of the app, but the token lasts only about an hour.
+
+## Signing in (`FN_API_AUTH=session`)
+
+- **Who can sign in:** anyone with a Zanabler account, including accounts
+  created on Zanabler with Google. "Sign in with Zanabler" opens the system
+  browser (Custom Tabs on Android, Safari's view on iOS), never a WebView.
+- **Coming back to the app:** after Zanabler, the backend sends the browser to
+  `https://fnreaderapi.com/scanner/app/signed-in?code=…`. That address is a
+  verified link (Android App Link, iOS universal link), so only this app,
+  signed with the certificate the site names, receives the one-time code
+  (valid 60 seconds, used once). The app accepts a code only within ten
+  minutes of a "Sign in" tapped in the app itself, so a link someone sends
+  you cannot sign your app in to their account.
+- **Tokens:** the access token (15 minutes) stays in memory; the refresh token
+  is kept in the phone's secure storage (Android Keystore, iOS Keychain, this
+  device only) and replaced on every use. Android backups are off, so it never
+  leaves the phone. A refused refresh token signs the person out.
+- **Limits:** each person has their own monthly allowance (20 requests by
+  default), taken from the service's monthly budget. Results show "Your
+  requests this month: 3 of 20 (17 left)". When it is used up the app says
+  "Your monthly limit is reached", or "The service is full this month" when
+  the service's budget is, with the date it starts again.
+- **Account:** the account button shows "Signed in as {name}" (the Zanabler
+  account's name) and links to Zanabler to manage or close the account. The
+  app never changes account details. **Sign out** ends this device's session.
+  **Delete my data** deletes the person's FN QR Scanner data on the backend
+  (their sessions on every device and their usage history) and signs out;
+  their Zanabler account stays open. So that deleting does not reset the
+  monthly limit, the month's request count is kept until the month ends under
+  a keyed hash of the account (not its id or name), and signing in again that
+  month continues from it. Every request to the backend counts against the
+  allowance, including `GET /scanner/api/me` (which the app does not call
+  today).
+
+### Trying it on the Android emulator against local servers
+
+You need FN Reader API on `http://127.0.0.1:8001` (with the Scanner module
+configured) and Zanabler on `http://localhost:8000`, the FN QR Scanner client
+registered in your local Zanabler with the redirect address
+`http://127.0.0.1:8001/scanner/auth/callback`.
+
+1. Let the emulator reach both servers as `127.0.0.1` and `localhost`:
+
+   ```sh
+   adb reverse tcp:8001 tcp:8001
+   adb reverse tcp:8000 tcp:8000
+   ```
+
+2. `config/dev.json`:
+
+   ```json
+   {
+     "FN_API_BASE_URL": "http://127.0.0.1:8001/scanner",
+     "FN_API_AUTH": "session",
+     "FN_API_ENVIRONMENT": "sandbox"
+   }
+   ```
+
+   Plain http is accepted only in debug builds, and only debug builds
+   register the `http://127.0.0.1:8001` link
+   ([`android/app/src/debug/AndroidManifest.xml`](android/app/src/debug/AndroidManifest.xml)).
+   Use `sandbox` if the local backend's credential is a sandbox one.
+3. Install and run: `flutter run --dart-define-from-file=config/dev.json`.
+4. An http link cannot be verified, so approve it once for the debug app:
+
+   ```sh
+   adb shell pm set-app-links-user-selection --user cur --package com.fnreaderapi.fnqrscanner true 127.0.0.1
+   ```
+
+### Before the first release with sign-in
+
+The backend must be set up first: its Zanabler client, its FN Reader
+credential and its app links. FN Reader API's deployment guide
+(`docs/deployment.md`, section 7b, in the fnreaderapi repository) lists the
+steps; push a version tag only after its step 6. Several fingerprints can be
+given in `.env`, separated by commas.
+
+- **Android:** the backend must name the app's signing certificate in
+  `/.well-known/assetlinks.json`. Set `APP_SCANNER__APP_LINKS__ANDROID__PACKAGE`
+  (`com.fnreaderapi.fnqrscanner`) and the SHA-256 fingerprint of the release
+  key (`keytool -list -v -keystore upload-keystore.jks -alias upload`), and of
+  Google Play's app signing key if Play signs the app. A debug-signed APK
+  cannot receive the sign-in link: sign releases with your key (below).
+- **iOS:** waits for the Apple developer account. The app declares
+  `applinks:fnreaderapi.com`
+  ([`ios/Runner/Runner.entitlements`](ios/Runner/Runner.entitlements)); the
+  backend's `apple-app-site-association` stays empty until the team id is
+  known, and there is no iOS release job yet. The iOS code has not been built
+  or run (no Mac was available).
 
 ## Set up
 
@@ -192,11 +288,12 @@ cp config/dev.example.json config/dev.json   # config/*.json is git-ignored
 | Key | Default | Meaning |
 |---|---|---|
 | `FN_API_BASE_URL` | `https://fnreaderapi.com` | API or proxy base URL (a path prefix is kept) |
-| `FN_API_AUTH` | `dev-token` | `client-credentials`, `dev-token` or `none` (see above) |
+| `FN_API_AUTH` | `dev-token` | `session`, `client-credentials`, `dev-token` or `none` (see above) |
 | `FN_API_CLIENT_ID` | empty | Client ID for `client-credentials`, development only |
 | `FN_API_CLIENT_SECRET` | empty | Client secret for `client-credentials`, development only |
 | `FN_API_DEV_TOKEN` | empty | Bearer token for `dev-token`, development only |
 | `FN_API_TIMEOUT_SECONDS` | `75` | Request timeout; values under 70 are raised to 70 |
+| `FN_ZANABLER_URL` | `https://zanabler.com` | Where the account screen sends people to manage or close their Zanabler account (`session` only) |
 | `FN_API_ENVIRONMENT` | `production` | `sandbox` or `production`: the environment this build expects (see below). Any other value is production, and is reported in debug builds. |
 
 In debug builds, the start screen lists configuration problems (for example,
@@ -375,18 +472,20 @@ tests.
   from `pubspec.yaml`.
 
 The APK is public, because the repository is public. The workflow therefore
-**never builds a token into it**: `FN_API_DEV_TOKEN` is not used. Until a
-production route exists, a release APK runs but every scan ends on **App not
-authorised**. The workflow warns about this and marks the release as a
-pre-release.
+**never builds a token or a credential into it**: `FN_API_DEV_TOKEN`,
+`FN_API_CLIENT_ID` and `FN_API_CLIENT_SECRET` are not used. By default a
+release signs people in with Zanabler (`FN_API_AUTH=session`) through
+`https://fnreaderapi.com/scanner`; the workflow fails if `session` is set with
+an address that is not https or does not end with `/scanner`.
 
-**API connection.** Set these as repository *variables*, not secrets (Settings
-→ Secrets and variables → Actions → Variables):
+**API connection.** To change the defaults, set these as repository
+*variables*, not secrets (Settings → Secrets and variables → Actions →
+Variables):
 
-| Variable | Value |
+| Variable | Default |
 |---|---|
-| `FN_API_BASE_URL` | Your proxy's URL ([route 1](#routes-to-production-one-is-needed)) |
-| `FN_API_AUTH` | `none` |
+| `FN_API_BASE_URL` | `https://fnreaderapi.com/scanner` |
+| `FN_API_AUTH` | `session` |
 
 **Signing.** Without signing secrets, the APK is signed with a throwaway debug
 key. Android accepts it for testing, but Google Play doesn't, and phones won't

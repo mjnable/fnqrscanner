@@ -108,6 +108,83 @@ abstract final class S {
           ? 'Sandbox requests this month: $used'
           : 'Sandbox requests this month: $used of $included (${remaining ?? 0} left)';
 
+  // Signed-in builds (FN QR Scanner backend)
+  static const userLimitTitle = 'Your monthly limit is reached';
+  static String userLimitBody(String date) =>
+      'You have used your requests for this month. They start again on '
+      '$date (UTC).';
+  static const serviceFullTitle = 'The service is full this month';
+  static String serviceFullBody(String date) =>
+      'FN QR Scanner has used its capacity for this month. Checks start '
+      'again on $date (UTC). This says nothing about the invoice.';
+  static String myUsage(int used, int? included, int? remaining) =>
+      included == null
+          ? 'Your requests this month: $used'
+          : 'Your requests this month: $used of $included (${remaining ?? 0} left)';
+
+  static const signInTitle = 'Sign in to check invoices';
+  static const signInBody =
+      'FN QR Scanner uses your Zanabler account. You can sign in to Zanabler '
+      'with Google.';
+  static const signIn = 'Sign in with Zanabler';
+  static const createAccount = 'No account yet? Create one on Zanabler';
+  static const signInWaiting = 'Finish signing in in the browser…';
+  static const signInExchanging = 'Signing you in…';
+  static const signInNoBrowser =
+      'No browser could be opened. Install or turn on a web browser, then '
+      'try again.';
+  static const signInCodeRefused =
+      'Signing in took too long, or was already finished. Sign in again.';
+  static const signInDeactivated =
+      'This Zanabler account is disabled or closed. You can manage it on '
+      'Zanabler.';
+  static const signInUnavailable =
+      'The service could not be reached. Check your internet connection and '
+      'try again.';
+  static const signedOutEnded = 'Your session ended. Sign in again.';
+  static const signedOutDeleted =
+      'Your FN QR Scanner data was deleted. Your Zanabler account is still '
+      'open.';
+
+  static const account = 'Account';
+  static String signedInAs(String name) =>
+      name.isEmpty ? 'Signed in with Zanabler' : 'Signed in as $name';
+  static const accountManagedOnZanabler =
+      'Your name and account details are managed on Zanabler.';
+  static const manageAccount = 'Manage your Zanabler account';
+  static const signOut = 'Sign out';
+  static const deleteMyData = 'Delete my data';
+  static const deleteTitle = 'Delete your FN QR Scanner data?';
+  static const deleteBody =
+      'This deletes your FN QR Scanner data: your sign-ins on every device '
+      'and your usage history. So that deleting does not reset the monthly '
+      "limit, this month's request count is kept until the month ends, "
+      'under a code that does not name you: if you sign in again this month, '
+      'you continue from it. Your Zanabler account stays open; you can close '
+      'it on Zanabler.';
+  static const deleteConfirm = 'Delete my data';
+  static const deleting = 'Deleting your data…';
+  static const deleteFailed =
+      'Your data could not be deleted. Check your internet connection and '
+      'try again.';
+  static const closeZanablerAccount = 'Close your Zanabler account';
+  static const openFailed = 'The page could not be opened.';
+
+  static const List<String> _months = [
+    'January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December',
+  ];
+
+  /// "1 January 2027": the first day of the month after [now] (UTC), when
+  /// monthly limits start again.
+  static String nextMonthStart(DateTime now) {
+    final utc = now.toUtc();
+    final next = utc.month == 12
+        ? DateTime.utc(utc.year + 1)
+        : DateTime.utc(utc.year, utc.month + 1);
+    return '1 ${_months[next.month - 1]} ${next.year}';
+  }
+
   static const diagnostics = 'Diagnostics (debug builds only)';
   static const configProblems = 'Configuration problems (debug builds only)';
 

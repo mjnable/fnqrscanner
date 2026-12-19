@@ -26,9 +26,17 @@ class ResultView extends StatelessWidget {
     required this.onScanAnother,
     required this.sharer,
     this.environment = ApiEnvironment.production,
+    this.personalUsage = false,
+    this.now,
   });
 
   final VerificationOutcome outcome;
+
+  /// Signed-in builds show the person's own requests this month.
+  final bool personalUsage;
+
+  /// For tests: the moment monthly limits are counted from.
+  final DateTime Function()? now;
 
   /// Shares a verified invoice as a PDF.
   final InvoiceSharer sharer;
@@ -41,7 +49,11 @@ class ResultView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final outcome = this.outcome;
-    final look = _ResultLook.of(outcome, Theme.of(context));
+    final look = _ResultLook.of(
+      outcome,
+      Theme.of(context),
+      S.nextMonthStart((now ?? DateTime.now)()),
+    );
     final sandbox = environment == ApiEnvironment.sandbox;
     final usage = switch (outcome) {
       InvoiceVerified(:final usage) => usage,
@@ -57,7 +69,8 @@ class ResultView extends StatelessWidget {
           const SizedBox(height: 12),
         ],
         _ResultBanner(look: look),
-        if (sandbox && usage != null) _UsageLine(usage: usage),
+        if ((sandbox || personalUsage) && usage != null)
+          _UsageLine(usage: usage, personal: personalUsage),
         if (outcome is InvoiceNotVerified && outcome.registryMessage != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -143,7 +156,11 @@ class _ResultLook {
   final String title;
   final String body;
 
-  static _ResultLook of(VerificationOutcome outcome, ThemeData theme) {
+  static _ResultLook of(
+    VerificationOutcome outcome,
+    ThemeData theme,
+    String nextMonth,
+  ) {
     final dark = theme.brightness == Brightness.dark;
     final green = dark ? const Color(0xFF2E7D32) : const Color(0xFF1B5E20);
     final amber = dark ? const Color(0xFFB26A00) : const Color(0xFF8A4B00);
@@ -196,6 +213,14 @@ class _ResultLook {
               grey, Colors.white, S.authenticationTitle, S.authenticationBody),
           TechnicalProblem.quotaExceeded => _ResultLook(Icons.event_busy, grey,
               Colors.white, S.quotaExceededTitle, S.quotaExceededBody),
+          TechnicalProblem.userLimitReached => _ResultLook(Icons.event_busy,
+              grey, Colors.white, S.userLimitTitle, S.userLimitBody(nextMonth)),
+          TechnicalProblem.serviceFull => _ResultLook(
+              Icons.event_busy,
+              grey,
+              Colors.white,
+              S.serviceFullTitle,
+              S.serviceFullBody(nextMonth)),
           TechnicalProblem.environmentMismatch => _ResultLook(
               Icons.sync_problem,
               grey,
@@ -277,16 +302,19 @@ class SandboxNotice extends StatelessWidget {
 }
 
 class _UsageLine extends StatelessWidget {
-  const _UsageLine({required this.usage});
+  const _UsageLine({required this.usage, this.personal = false});
 
   final ApiUsage usage;
+  final bool personal;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Text(
-        S.sandboxUsage(usage.used, usage.included, usage.remaining),
+        personal
+            ? S.myUsage(usage.used, usage.included, usage.remaining)
+            : S.sandboxUsage(usage.used, usage.included, usage.remaining),
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodyMedium,
       ),

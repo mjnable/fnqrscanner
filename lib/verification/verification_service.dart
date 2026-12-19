@@ -69,8 +69,16 @@ class VerificationService implements InvoiceVerifier {
       );
     }
     if (status == 429 && codes.contains('quota-exceeded')) {
+      final scope = errors
+          .where((e) => e.code == 'quota-exceeded')
+          .map((e) => e.scope)
+          .firstOrNull;
       return VerificationFailed(
-        TechnicalProblem.quotaExceeded,
+        switch (scope) {
+          'user' => TechnicalProblem.userLimitReached,
+          'service' => TechnicalProblem.serviceFull,
+          _ => TechnicalProblem.quotaExceeded,
+        },
         retryAfter: response.retryAfter,
         diagnostic: diagnostic,
       );

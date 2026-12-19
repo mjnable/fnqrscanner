@@ -30,8 +30,8 @@ jobs:
     # never carry an access token or a client secret: FN_API_DEV_TOKEN,
     # FN_API_CLIENT_ID and FN_API_CLIENT_SECRET are deliberately not passed.
     env:
-      FN_API_BASE_URL: ${{ vars.FN_API_BASE_URL || 'https://fnreaderapi.com' }}
-      FN_API_AUTH: ${{ vars.FN_API_AUTH || 'dev-token' }}
+      FN_API_BASE_URL: ${{ vars.FN_API_BASE_URL || 'https://fnreaderapi.com/scanner' }}
+      FN_API_AUTH: ${{ vars.FN_API_AUTH || 'session' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -78,7 +78,14 @@ jobs:
             echo "::error title=Client credentials are for development only::A release APK must never contain the client secret (anyone can extract it). Set FN_API_AUTH to none (proxy) or remove the variable. See README, Authentication."
             exit 1
           fi
-          if [[ "$FN_API_AUTH" == "none" ]]; then
+          if [[ "$FN_API_AUTH" == "session" ]]; then
+            if ! [[ "$FN_API_BASE_URL" =~ ^https://[^/]+(/.*)?/scanner/?$ ]]; then
+              echo "::error title=Sign-in needs the FN QR Scanner backend::With FN_API_AUTH=session, FN_API_BASE_URL must be an https address ending with /scanner (for example https://fnreaderapi.com/scanner); got '$FN_API_BASE_URL'."
+              exit 1
+            fi
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "API: $FN_API_BASE_URL, people sign in with Zanabler; no credential in the app."
+          elif [[ "$FN_API_AUTH" == "none" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
             echo "API: $FN_API_BASE_URL, no credentials in the app (proxy)."
           else
