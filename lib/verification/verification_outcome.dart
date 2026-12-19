@@ -1,3 +1,4 @@
+import '../config/api_config.dart';
 import '../models/api_documents.dart';
 import '../models/invoice.dart';
 
@@ -14,9 +15,17 @@ sealed class VerificationOutcome {
 
 /// The registry knows the invoice.
 final class InvoiceVerified extends VerificationOutcome {
-  const InvoiceVerified(this.invoice, {this.usage});
+  const InvoiceVerified(
+    this.invoice, {
+    this.usage,
+    this.environment = ApiEnvironment.production,
+  });
 
   final Invoice invoice;
+
+  /// The environment that answered: a sandbox answer is a test, never an
+  /// official verification, and is always labelled so.
+  final ApiEnvironment environment;
 
   /// The month's checks in this environment, when the API gave them.
   final ApiUsage? usage;
@@ -39,9 +48,17 @@ enum NotVerifiedReason {
 
 /// The invoice could not be verified. Not a verdict of forgery.
 final class InvoiceNotVerified extends VerificationOutcome {
-  const InvoiceNotVerified(this.reason, {this.registryMessage, this.usage});
+  const InvoiceNotVerified(
+    this.reason, {
+    this.registryMessage,
+    this.usage,
+    this.environment = ApiEnvironment.production,
+  });
 
   final NotVerifiedReason reason;
+
+  /// The environment that answered (see [InvoiceVerified.environment]).
+  final ApiEnvironment environment;
 
   /// The month's checks in this environment, when the API gave them.
   final ApiUsage? usage;
@@ -93,8 +110,8 @@ enum TechnicalProblem {
   /// `quota-exceeded` with scope `service`).
   serviceFull,
 
-  /// The answer came from another environment than the build's: never shown
-  /// as a result (a sandbox answer is not an official verification).
+  /// The answer named an environment the app does not know: never shown as a
+  /// result, since it could not be labelled official or test.
   environmentMismatch,
   unexpected,
 }
@@ -115,7 +132,7 @@ final class VerificationFailed extends VerificationOutcome {
   /// For developers only: status, error codes. Never the QR text.
   final String diagnostic;
 
-  /// A refused credential, a used-up month or the wrong environment will
+  /// A refused credential, a used-up month or an unknown environment will
   /// give the same answer again: retrying cannot help.
   @override
   bool get isRetryable => switch (problem) {

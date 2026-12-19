@@ -13,15 +13,13 @@ abstract interface class InvoiceVerifier {
 
 /// Turns FN Reader API answers into [VerificationOutcome]s.
 ///
-/// [environment] is the build's: an answer from another environment is never
-/// shown as a result, so a sandbox (test) answer cannot pass for an official
-/// one in a production build, nor the other way round.
+/// Every result carries the environment that answered (`meta.environment`),
+/// so a sandbox (test) answer is always labelled as one and cannot pass for
+/// an official verification.
 class VerificationService implements InvoiceVerifier {
-  VerificationService(this._api,
-      {this.environment = ApiEnvironment.production});
+  VerificationService(this._api);
 
   final FnReaderApiClient _api;
-  final ApiEnvironment environment;
 
   @override
   Future<VerificationOutcome> verifyQr(String qrText) async {
@@ -37,16 +35,13 @@ class VerificationService implements InvoiceVerifier {
         diagnostic: e.toString(),
       );
     }
-    final outcome = interpret(response, environment: environment);
+    final outcome = interpret(response);
     _log('HTTP ${response.statusCode} -> ${outcome.runtimeType}');
     return outcome;
   }
 
   /// Maps one API answer to an outcome. Public for tests.
-  static VerificationOutcome interpret(
-    ApiResponse response, {
-    ApiEnvironment environment = ApiEnvironment.production,
-  }) {
+  static VerificationOutcome interpret(ApiResponse response) {
     final status = response.statusCode;
     final errors = ApiError.listFrom(response.json);
     final codes = {
@@ -56,11 +51,15 @@ class VerificationService implements InvoiceVerifier {
     final diagnostic = _diagnostic(status, errors);
 
     if (status == 200) {
-      return _interpretCollection(response.json, diagnostic, environment);
+      return _interpretCollection(response.json, diagnostic);
     }
 
     if (status == 400 && codes.contains('invalid-qr')) {
-      return const InvoiceNotVerified(NotVerifiedReason.notAnInvoiceCode);
+      return InvoiceNotVerified(
+        NotVerifiedReason.notAnInvoiceCode,
+        environment:
+            answeredEnvironment(response.json) ?? ApiEnvironment.production,
+      );
     }
     if (status == 401) {
       return VerificationFailed(
@@ -113,10 +112,19 @@ class VerificationService implements InvoiceVerifier {
     );
   }
 
+  /// The environment an answer names in `meta.environment`, when it names a
+  /// known one; null otherwise (no answer, no meta, an unknown name).
+  static ApiEnvironment? answeredEnvironment(Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    final meta = json['meta'];
+    if (meta is! Map<String, Object?>) return null;
+    final environment = meta['environment'];
+    return environment is String ? ApiEnvironment.parse(environment) : null;
+  }
+
   static VerificationOutcome _interpretCollection(
     Object? json,
     String diagnostic,
-    ApiEnvironment environment,
   ) {
     final InvoiceCollectionDocument document;
     try {
@@ -129,15 +137,16 @@ class VerificationService implements InvoiceVerifier {
     }
 
     // Before environments the API sent none: that was production. Any other
-    // answer must name the build's environment, or it is not shown.
+    // answer must name a known environment, or it is not shown: it could not
+    // be labelled official or test.
     final answered = document.environment == null
         ? ApiEnvironment.production
         : ApiEnvironment.parse(document.environment);
-    if (answered != environment) {
+    if (answered == null) {
       return VerificationFailed(
         TechnicalProblem.environmentMismatch,
-        diagnostic: '$diagnostic: answered by "${document.environment}", '
-            'this build expects "${environment.name}" (FN_API_ENVIRONMENT)',
+        diagnostic:
+            '$diagnostic: answered by an unknown environment "${document.environment}"',
       );
     }
 
@@ -146,6 +155,7 @@ class VerificationService implements InvoiceVerifier {
         NotVerifiedReason.notInRegistry,
         registryMessage: document.metaMessage,
         usage: document.usage,
+        environment: answered,
       );
     }
 
@@ -157,7 +167,7 @@ class VerificationService implements InvoiceVerifier {
         diagnostic: '$diagnostic: unknown invoice status',
       );
     }
-    return InvoiceVerified(invoice, usage: document.usage);
+    return InvoiceVerified(invoice, usage: document.usage, environment: answered);
   }
 
   static String _diagnostic(int status, List<ApiError> errors) {

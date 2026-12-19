@@ -79,6 +79,29 @@ class _Backend {
   });
 }
 
+/// The backend's answers with the account's setting in the tokens, and the
+/// setting route answering with what was asked.
+http.Response Function(http.Request) _withSetting(Map<String, Object?> user) =>
+    (request) {
+      if (request.url.path.endsWith('/api/session') && request.method == 'POST') {
+        return http.Response(
+            jsonEncode({
+              'access_token': 'access-1',
+              'token_type': 'Bearer',
+              'expires_in': 900,
+              'refresh_token': 'fqr_${'a' * 43}',
+              'user': {'name': 'Ada', ...user},
+            }),
+            200);
+      }
+      if (request.method == 'PUT') {
+        final asked = (jsonDecode(request.body) as Map)['environment'];
+        return http.Response(
+            jsonEncode({'environment': asked, 'sandbox_available': true}), 200);
+      }
+      return http.Response('', 204);
+    };
+
 class _Parts {
   _Parts({DateTime Function()? now, bool opens = true, MemorySecretStore? store})
       : store = store ?? MemorySecretStore(),
@@ -231,8 +254,10 @@ void main() {
   });
 
   group('screens', () {
-    Future<_Parts> pumpApp(WidgetTester tester, {bool signedIn = false}) async {
+    Future<_Parts> pumpApp(WidgetTester tester,
+        {bool signedIn = false, Map<String, Object?>? user}) async {
       final parts = _Parts();
+      if (user != null) parts.backend.answer = _withSetting(user);
       if (signedIn) {
         await tester.runAsync(() async {
           await parts.controller.start();
@@ -339,6 +364,128 @@ void main() {
           tester, find.widgetWithText(FilledButton, S.deleteConfirm));
       expect(find.text(S.deleteFailed), findsOneWidget);
       expect(parts.session.state, isA<SignedIn>());
+    });
+
+    testWidgets('test checks are asked for first; cancelling sends nothing',
+        (tester) async {
+      final parts =
+          await pumpApp(tester, signedIn: true, user: {'sandbox_available': true});
+      await tester.tap(find.byTooltip(S.account));
+      await tester.pumpAndSettle();
+      expect(find.text(S.testChecksOff), findsOneWidget);
+      await tester.tap(find.text(S.testChecksSwitch));
+      await tester.pumpAndSettle();
+      expect(find.text(S.testChecksConfirmTitle), findsOneWidget);
+      await tester.tap(find.text(S.cancel));
+      await tester.pumpAndSettle();
+      expect(parts.backend.requests.where((r) => r.method == 'PUT'), isEmpty);
+      expect(find.text(S.testChecksOff), findsOneWidget);
+    });
+
+    testWidgets('choosing test checks marks the scanner and every result',
+        (tester) async {
+      final parts =
+          await pumpApp(tester, signedIn: true, user: {'sandbox_available': true});
+      await tester.tap(find.byTooltip(S.account));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(S.testChecksSwitch));
+      await tester.pumpAndSettle();
+      await tapAndWait(
+          tester, find.widgetWithText(FilledButton, S.testChecksConfirm));
+      final put = parts.backend.requests.last;
+      expect(put.method, 'PUT');
+      expect(jsonDecode(put.body), {'environment': 'sandbox'});
+      expect(find.text(S.testChecksOn), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text(S.sandboxBadge), findsOneWidget);
+      expect(find.text(S.sandboxNotice), findsOneWidget);
+    });
+
+    testWidgets('going back to official checks is not asked', (tester) async {
+      final parts = await pumpApp(tester,
+          signedIn: true,
+          user: {'environment': 'sandbox', 'sandbox_available': true});
+      await tester.tap(find.byTooltip(S.account));
+      await tester.pumpAndSettle();
+      expect(find.text(S.testChecksOn), findsOneWidget);
+      await tapAndWait(tester, find.text(S.testChecksSwitch));
+      expect(find.text(S.testChecksConfirmTitle), findsNothing);
+      expect(jsonDecode(parts.backend.requests.last.body),
+          {'environment': 'production'});
+      expect(find.text(S.testChecksOff), findsOneWidget);
+    });
+
+    testWidgets('unavailable test checks: the switch is off and says why',
+        (tester) async {
+      final parts = await pumpApp(tester, signedIn: true);
+      await tester.tap(find.byTooltip(S.account));
+      await tester.pumpAndSettle();
+      expect(find.text(S.testChecksUnavailable), findsOneWidget);
+      final tile = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+      expect(tile.onChanged, isNull);
+      await tester.tap(find.text(S.testChecksSwitch));
+      await tester.pumpAndSettle();
+      expect(find.text(S.testChecksConfirmTitle), findsNothing);
+      expect(parts.backend.requests.where((r) => r.method == 'PUT'), isEmpty);
+    });
+
+    testWidgets('a failed change says so and changes nothing', (tester) async {
+      final parts =
+          await pumpApp(tester, signedIn: true, user: {'sandbox_available': true});
+      parts.backend.answer = (request) => request.method == 'PUT'
+          ? http.Response('', 500)
+          : http.Response('', 204);
+      await tester.tap(find.byTooltip(S.account));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(S.testChecksSwitch));
+      await tester.pumpAndSettle();
+      await tapAndWait(
+          tester, find.widgetWithText(FilledButton, S.testChecksConfirm));
+      expect(find.text(S.environmentChangeFailed), findsOneWidget);
+      expect(find.text(S.testChecksOff), findsOneWidget);
+    });
+
+    testWidgets('a session from before the setting asks the backend for it',
+        (tester) async {
+      final parts = _Parts(
+          store: MemorySecretStore({
+        ScannerSession.refreshTokenKey: 'fqr_${'a' * 43}',
+        ScannerSession.baseKey: _base,
+        ScannerSession.nameKey: 'Ada',
+      }));
+      parts.backend.answer = (request) =>
+          request.url.path.endsWith('/api/session/refresh')
+              ? http.Response(
+                  jsonEncode({
+                    'access_token': 'access-2',
+                    'token_type': 'Bearer',
+                    'expires_in': 900,
+                    'refresh_token': 'fqr_${'b' * 43}',
+                    'user': {'name': 'Ada', 'sandbox_available': true},
+                  }),
+                  200)
+              : http.Response('', 204);
+      await tester.runAsync(() => parts.session.restore());
+      await tester.pumpWidget(FnInvoiceVerifierApp(
+        controller: VerificationController(_StubVerifier()),
+        session: SessionParts(
+          session: parts.session,
+          signIn: parts.controller,
+          platform: parts.platform,
+          zanablerUrl: Uri.parse('https://zanabler.com'),
+        ),
+      ));
+      await tester.pump();
+      await tester.tap(find.byTooltip(S.account));
+      await tester.runAsync(_settle);
+      await tester.pumpAndSettle();
+      expect(parts.backend.requests.single.url.path, '/scanner/api/session/refresh');
+      expect(find.text(S.testChecksOff), findsOneWidget);
+      expect(
+          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,
+          isNotNull);
     });
 
     testWidgets('signing out returns to the sign-in screen', (tester) async {

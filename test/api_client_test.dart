@@ -8,15 +8,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'fixtures.dart';
+import 'support/fake_tokens.dart';
 
 ApiConfig _config({
-  String base = 'https://fnreaderapi.com',
+  String base = 'https://fnreaderapi.com/scanner',
   Duration timeout = const Duration(seconds: 75),
 }) =>
     ApiConfig(
       baseUrl: Uri.parse(base),
-      authMode: AuthMode.devToken,
-      devAccessToken: 'tok',
       requestTimeout: timeout,
     );
 
@@ -37,7 +36,7 @@ class _RefreshingTokens implements TokenProvider {
 
 void main() {
   group('request', () {
-    test('GET /api/invoices with the QR text unchanged in filter[qr]',
+    test('GET /scanner/api/invoices with the QR text unchanged in qr',
         () async {
       late http.Request seen;
       final api = FnReaderApiClient(
@@ -53,8 +52,8 @@ void main() {
 
       expect(seen.method, 'GET');
       expect(seen.url.host, 'fnreaderapi.com');
-      expect(seen.url.path, '/api/invoices');
-      expect(seen.url.queryParameters, {'filter[qr]': fakeQr});
+      expect(seen.url.path, '/scanner/api/invoices');
+      expect(seen.url.queryParameters, {'qr': fakeQr});
       expect(seen.headers['Accept'], 'application/vnd.api+json');
       expect(seen.headers['Authorization'], 'Bearer tok');
     });
@@ -67,16 +66,16 @@ void main() {
         httpClient: MockClient((_) async => http.Response('', 500)),
       );
       final uri = api.scanInvoiceUri(tricky);
-      expect(uri.queryParameters, {'filter[qr]': tricky});
-      expect(uri.query, 'filter%5Bqr%5D=${Uri.encodeComponent(tricky)}');
+      expect(uri.queryParameters, {'qr': tricky});
+      expect(uri.query, 'qr=${Uri.encodeComponent(tricky)}');
     });
 
-    test('a base URL with a path (proxy) keeps it', () {
+    test('a base URL with a path keeps it', () {
       final api = FnReaderApiClient(
-        config: _config(base: 'https://proxy.example/fn/'),
+        config: _config(base: 'https://fnqrscanner.example/fn/scanner/'),
         tokens: const NoAuthTokenProvider(),
       );
-      expect(api.scanInvoiceUri('x').path, '/fn/api/invoices');
+      expect(api.scanInvoiceUri('x').path, '/fn/scanner/api/invoices');
     });
 
     test('no Authorization header without a token', () async {

@@ -90,19 +90,38 @@ abstract final class S {
   static const quotaExceededBody =
       'This sandbox app has used its test requests for the month. They start '
       'again on the 1st of next month (UTC).';
-  static const environmentMismatchTitle = 'App set up for another service';
+  static const environmentMismatchTitle = 'Answer not shown';
   static const environmentMismatchBody =
-      'The answer came from another environment than the one this app is '
-      'built for, so it is not shown. The app needs to be reconfigured.';
+      'The answer did not say whether it was an official or a test check, so '
+      'it is not shown. Update the app.';
   static const environmentUnavailableBody =
-      'The verification service cannot check invoices for this app right '
-      'now. This says nothing about the invoice. Try again later.';
+      'Checks are not available right now. This says nothing about the '
+      'invoice. If you use test checks, switch back to official checks in '
+      'your account.';
 
-  // Sandbox builds
-  static const sandboxBadge = 'Sandbox';
+  // Official and test checks (the account's setting)
+  static const sandboxBadge = 'Test checks';
   static const sandboxNotice =
-      "Sandbox: results come from the DGI's development service, for "
-      'testing. They are not official verifications.';
+      "Test check: results come from the DGI's development service. They "
+      'are not official verifications.';
+  static const officialCheck = "Official check, from the DGI's registry";
+  static const checksTitle = 'Checks';
+  static const testChecksSwitch = 'Test checks';
+  static const testChecksOff =
+      "Off: official checks, from the DGI's registry.";
+  static const testChecksOn =
+      "On: results come from the DGI's development service, and are not "
+      'official. Test checks have their own monthly limit.';
+  static const testChecksUnavailable = 'Test checks are not available now.';
+  static const testChecksConfirmTitle = 'Switch to test checks?';
+  static const testChecksConfirmBody =
+      "Results will come from the DGI's development service. They are not "
+      'official verifications: never use one to accept an invoice. The '
+      'setting applies on every phone where you are signed in.';
+  static const testChecksConfirm = 'Use test checks';
+  static const environmentChangeFailed =
+      'The setting could not be changed. Check your connection and try '
+      'again.';
   static String sandboxUsage(int used, int? included, int? remaining) =>
       included == null
           ? 'Sandbox requests this month: $used'

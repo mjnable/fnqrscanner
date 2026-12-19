@@ -4,10 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/scanner_session.dart';
 import '../auth/sign_in_platform.dart';
+import '../config/api_config.dart';
 import 'strings.dart';
 
-/// Who is signed in; sign out; delete my data. The account itself (name,
-/// email, closing it) is managed on Zanabler only.
+/// Who is signed in; official or test checks; sign out; delete my data. The
+/// account itself (name, email, closing it) is managed on Zanabler only.
 class AccountScreen extends StatefulWidget {
   const AccountScreen({
     super.key,
@@ -28,7 +29,76 @@ class AccountScreen extends StatefulWidget {
 
 class _AccountScreenState extends State<AccountScreen> {
   bool _busy = false;
+  bool _changing = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.addListener(_sessionChanged);
+    // A session restored at start-up has not asked the backend yet: getting
+    // an access token refreshes it, and the answer brings the current setting
+    // and whether test checks are available.
+    unawaited(_refreshSetting());
+  }
+
+  Future<void> _refreshSetting() async {
+    try {
+      await widget.session.accessToken();
+    } on Object {
+      // No connection: the stored copy stays, and changing it will say so.
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_sessionChanged);
+    super.dispose();
+  }
+
+  void _sessionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Test checks are asked for first; going back to official checks is not.
+  Future<void> _setTestChecks(bool on) async {
+    if (on) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text(S.testChecksConfirmTitle),
+          content: const Text(S.testChecksConfirmBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text(S.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text(S.testChecksConfirm),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    setState(() {
+      _changing = true;
+      _error = null;
+    });
+    final result = await widget.session.chooseEnvironment(
+      on ? ApiEnvironment.sandbox : ApiEnvironment.production,
+    );
+    if (!mounted) return;
+    setState(() {
+      _changing = false;
+      _error = switch (result) {
+        EnvironmentChoice.changed => null,
+        EnvironmentChoice.unavailable => S.testChecksUnavailable,
+        EnvironmentChoice.failed => S.environmentChangeFailed,
+      };
+    });
+  }
 
   Uri _zanabler(String path) => widget.zanablerUrl.replace(path: path);
 
@@ -83,6 +153,13 @@ class _AccountScreenState extends State<AccountScreen> {
     final theme = Theme.of(context);
     final state = widget.session.state;
     final name = state is SignedIn ? state.name : '';
+    final testChecks =
+        state is SignedIn && state.environment == ApiEnvironment.sandbox;
+    // Test checks can always be turned off; turned on only while available.
+    final canSwitch = !_changing &&
+        !_busy &&
+        state is SignedIn &&
+        (testChecks || state.sandboxAvailable);
     return Scaffold(
       appBar: AppBar(title: const Text(S.account)),
       body: SafeArea(
@@ -113,6 +190,27 @@ class _AccountScreenState extends State<AccountScreen> {
                 label: const Text(S.manageAccount),
               ),
             ),
+            const SizedBox(height: 24),
+            Text(S.checksTitle, style: theme.textTheme.titleMedium),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: Icon(
+                testChecks ? Icons.science_outlined : Icons.verified_outlined,
+              ),
+              title: const Text(S.testChecksSwitch),
+              subtitle: Text(
+                testChecks
+                    ? S.testChecksOn
+                    : (state is SignedIn && !state.sandboxAvailable)
+                        ? S.testChecksUnavailable
+                        : S.testChecksOff,
+              ),
+              value: testChecks,
+              onChanged: canSwitch
+                  ? (on) => unawaited(_setTestChecks(on))
+                  : null,
+            ),
+            if (_changing) const LinearProgressIndicator(),
             if (_error != null) ...[
               const SizedBox(height: 16),
               Semantics(

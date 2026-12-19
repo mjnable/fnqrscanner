@@ -51,14 +51,12 @@ class _FakeSharer implements InvoiceSharer {
 Future<VerificationController> _pumpWith(
   WidgetTester tester,
   VerificationOutcome outcome, {
-  ApiEnvironment environment = ApiEnvironment.production,
   InvoiceSharer? sharer,
 }) async {
   final controller = VerificationController(_StubVerifier(outcome));
   await tester.pumpWidget(
     FnInvoiceVerifierApp(
       controller: controller,
-      environment: environment,
       sharer: sharer ?? _FakeSharer(),
     ),
   );
@@ -215,28 +213,24 @@ void main() {
     expect(find.widgetWithText(FilledButton, S.retry), findsOneWidget);
   });
 
-  testWidgets('a sandbox build says so on every screen', (tester) async {
+  testWidgets('a test result is always labelled as one', (tester) async {
     final controller = await _pumpWith(
       tester,
       const InvoiceNotVerified(
         NotVerifiedReason.notInRegistry,
         usage: ApiUsage(used: 120, included: 500, remaining: 380),
+        environment: ApiEnvironment.sandbox,
       ),
-      environment: ApiEnvironment.sandbox,
     );
-    expect(find.text(S.sandboxBadge), findsOneWidget);
-    expect(find.text(S.sandboxNotice), findsOneWidget);
-
     await controller.verify(fakeQr);
     await tester.pumpAndSettle();
     expect(find.text(S.notVerifiedTitle), findsOneWidget);
-    expect(find.text(S.sandboxBadge), findsOneWidget);
     expect(find.text(S.sandboxNotice), findsOneWidget);
     expect(find.text('Sandbox requests this month: 120 of 500 (380 left)'),
         findsOneWidget);
   });
 
-  testWidgets('a production build shows no sandbox mark nor usage',
+  testWidgets('an official result shows no test mark',
       (tester) async {
     final controller = await _pumpWith(
       tester,
@@ -253,7 +247,7 @@ void main() {
     expect(find.textContaining('requests this month'), findsNothing);
   });
 
-  testWidgets('an answer from another environment shows no result',
+  testWidgets('an answer from an unknown environment shows no result',
       (tester) async {
     final controller = await _pumpWith(
       tester,
@@ -277,7 +271,6 @@ void main() {
         retryAfter: Duration(days: 2),
         diagnostic: 'HTTP 429 [quota-exceeded]',
       ),
-      environment: ApiEnvironment.sandbox,
     );
     await controller.verify(fakeQr);
     await tester.pumpAndSettle();

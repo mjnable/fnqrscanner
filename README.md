@@ -9,10 +9,9 @@ The app is a client of FN Reader API and nothing else. It has no backend, no
 invoice database and no manual entry. It sends the QR text, unchanged, to the
 one documented scanner endpoint and shows what the API answers.
 
-> **Before you ship:** read [Authentication](#authentication-read-before-shipping).
-> FN Reader API currently offers no credential that a distributed mobile app
-> can hold safely. The app is built so this can be resolved without changing
-> its code, but a release build needs one of the routes described there.
+> **The app holds no API credential.** People sign in with their Zanabler
+> account, and the app talks only to the FN QR Scanner backend, which holds
+> the scanner's credential. See [Authentication](#authentication).
 
 ## API contract used
 
@@ -22,8 +21,8 @@ https://fnreaderapi.com/openapi.json.
 
 | | |
 |---|---|
-| Request | `GET {base}/api/invoices?filter[qr]=<URL-encoded QR text>` (operation `scanInvoice`) |
-| Headers | `Accept: application/vnd.api+json`, `Authorization: Bearer <token>` |
+| Request | `GET {base}/api/invoices?qr=<URL-encoded QR text>`, where `{base}` is the FN QR Scanner backend (`https://fnreaderapi.com/scanner`). The backend calls FN Reader API's `scanInvoice` and answers in the same shape |
+| Headers | `Accept: application/vnd.api+json`, `Authorization: Bearer <the person's access token>` |
 | QR text | Sent exactly as decoded by the camera, percent-encoded (`Uri.encodeComponent`). Never split or normalised. Max 1024 characters (the API rejects longer text). |
 | Timeout | 75 s by default; never less than the documented 70 s |
 | Format | JSON:API 1.1. Decimals are strings and are shown as-is, never converted to floating point. |
@@ -35,7 +34,7 @@ https://fnreaderapi.com/openapi.json.
 | `200`, `data: [invoice]`, `status: verified` | **Invoice verified** (green), with the invoice header (seller, NIF, date, client, Code DEF/DGI, total) and **View invoice** / **Share PDF** | — |
 | `200`, `data: [invoice]`, `status: found` | **Invoice verified**, with a note that the registry returned no details | — |
 | `200`, `data: []` | **Invoice not verified** (amber), with SYGDEF's `meta.message` if given. Never called forged. | — |
-| `200` from another environment than the build's (`meta.environment`) | **App set up for another service** (grey). The result is not shown: see [Sandbox and Production](#sandbox-and-production). | No |
+| `200` naming an unknown environment (`meta.environment`) | **Answer not shown** (grey): it could not be labelled official or test. See [Official and test checks](#official-and-test-checks). | No |
 | `400` `invalid-qr` | **Not an invoice QR code** (amber) | — |
 | `503` (`registry-unavailable`) | **Verification unavailable** (blue). Says nothing about the invoice. | Yes, after `Retry-After` |
 | `503` `environment-unavailable` | **Verification unavailable** (blue), saying the service cannot check invoices for this app now | Yes, after `Retry-After` |
@@ -77,73 +76,27 @@ In debug builds, technical results also show a **Diagnostics** panel (HTTP
 status, error codes and titles). The QR text is never logged or shown in
 diagnostics.
 
-## Authentication (read before shipping)
+## Authentication
 
-The only authentication method FN Reader API documents is **OAuth 2.0 client
-credentials**. A client ID and **secret** are exchanged at
-`POST /oauth/token` (form-encoded, HTTP Basic) for a bearer token that lasts
-about an hour. The spec defines no scopes and no public-client flow.
+The app holds **no API credential**. People sign in with their Zanabler
+account, and the app talks only to the **FN QR Scanner backend**, a module of
+FN Reader API at `https://fnreaderapi.com/scanner`. The backend holds the
+scanner's own FN Reader API credential, checks invoices with it, and gives
+each person a monthly allowance. The app never calls FN Reader API's
+`/api/invoices` or `/oauth/token` itself.
 
-A client secret inside an APK or IPA can be extracted by anyone who installs
-the app, so a distributed build never holds the secret. Only development
-builds may call `/oauth/token` themselves (`client-credentials`, below).
-Authentication sits behind one interface,
-[`TokenProvider`](lib/auth/token_provider.dart), and the rest of the app does
-not depend on how a token is obtained.
+Earlier versions could call FN Reader API directly, with a token or a client
+ID and secret compiled into debug builds (`FN_API_AUTH`, `FN_API_DEV_TOKEN`,
+`FN_API_CLIENT_ID`, `FN_API_CLIENT_SECRET`). Those settings are gone: a debug
+build that still sets them says so on its home screen, and ignores them. If a
+credential was ever put in `config/dev.json`, revoke it in the developer
+portal: its secret is in every build made with it.
 
-### Implemented now
+The token comes from one interface,
+[`TokenProvider`](lib/auth/token_provider.dart), implemented by the session
+([`ScannerSession`](lib/auth/scanner_session.dart)).
 
-| `FN_API_AUTH` | Behaviour | Use |
-|---|---|---|
-| `client-credentials` | Gets its own bearer tokens with `FN_API_CLIENT_ID` and `FN_API_CLIENT_SECRET` at `POST /oauth/token`, reuses each until a minute before it expires, and gets a new one after a 401 | **Development only: the easiest way to test.** The secret is compiled into the build, so anyone who has that build can extract it and use your credential. Debug and profile builds only: release builds refuse this mode (scans end on "App not authorised"), and the release workflow fails if it is set. Never share such a build; if one leaks, revoke the credential in the developer portal. |
-| `dev-token` (default) | Sends `FN_API_DEV_TOKEN` as the bearer token | **Development only.** The token expires after about an hour, and it is compiled into the build, so anyone who has that build can read it. Never distribute such a build. |
-| `none` | Sends no `Authorization` header | For a proxy that adds the credential server-side (route 1 below) |
-| `session` | People sign in with their Zanabler account; the app sends their own short-lived token to the FN QR Scanner backend (`FN_API_BASE_URL=https://fnreaderapi.com/scanner`) | **Release builds.** The app holds no API credential. See [Signing in](#signing-in-fn_api_authsession). |
-
-### Routes to production (one is needed)
-
-Route 1 now exists: the **FN QR Scanner backend**, a module of FN Reader API
-served at `https://fnreaderapi.com/scanner`. It holds the credential, signs
-people in with Zanabler and gives each person a monthly allowance. Builds use
-it with `FN_API_AUTH=session` (see [Signing in](#signing-in-fn_api_authsession)).
-The other routes are kept below for reference.
-
-1. **A proxy you run.** It holds the client secret, gets and refreshes tokens,
-   and forwards `GET /api/invoices?filter[qr]=…` unchanged, returning FN Reader
-   API's answer as it is. App change: none. Build with
-   `FN_API_BASE_URL=<proxy URL>` and `FN_API_AUTH=none`. The proxy must protect
-   itself from abuse (rate limits, and ideally Play Integrity or App Attest),
-   because anyone can call it.
-2. **A token broker you run.** It hands the app short-lived FN Reader API
-   tokens. App change: one new `TokenProvider` class. This is no simpler than
-   route 1 and gives every device a token with the credential's full access,
-   so route 1 is preferable.
-3. **An FN Reader API change (direct mobile client, no server of yours).** The
-   minimum capability needed is a credential that is safe to publish: for
-   example, a public client or publishable key that can only call
-   `scanInvoice` (and `showInvoice`), with quotas enforced server-side per
-   key or installation, and preferably bound to app attestation. App change:
-   one new `TokenProvider` (or none, if the key is sent as a bearer token).
-
-### Development credentials
-
-Create an application and an API credential in the FN Reader API developer
-portal. Prefer a separate credential for development, so that it can be
-revoked without affecting anything else. For `client-credentials`, put its
-client ID and secret in `config/dev.json` (see "Configure the API connection").
-
-For `dev-token` instead, get a token yourself:
-
-```sh
-curl -u "$CLIENT_ID:$CLIENT_SECRET" \
-  -d grant_type=client_credentials \
-  https://fnreaderapi.com/oauth/token
-```
-
-Copy `access_token` from the JSON answer into `FN_API_DEV_TOKEN`. The secret
-then stays out of the app, but the token lasts only about an hour.
-
-## Signing in (`FN_API_AUTH=session`)
+## Signing in
 
 - **Who can sign in:** anyone with a Zanabler account, including accounts
   created on Zanabler with Google. "Sign in with Zanabler" opens the system
@@ -178,10 +131,16 @@ then stays out of the app, but the token lasts only about an hour.
 
 ### Trying it on the Android emulator against local servers
 
-You need FN Reader API on `http://127.0.0.1:8001` (with the Scanner module
-configured) and Zanabler on `http://localhost:8000`, the FN QR Scanner client
-registered in your local Zanabler with the redirect address
-`http://127.0.0.1:8001/scanner/auth/callback`.
+This is how the app is developed: there is no way to check invoices without
+a backend. You need FN Reader API on `http://127.0.0.1:8001` (with the
+Scanner module configured, a sandbox credential, and a second server on
+`127.0.0.1:8002` for the scanner's own calls to the API) and Zanabler on
+`127.0.0.1:8000`, the FN QR Scanner client registered in your local Zanabler
+with the redirect address `http://127.0.0.1:8001/scanner/auth/callback`. FN
+Reader API's deployment guide (`docs/deployment.md`, section 9, in the
+fnreaderapi repository) has the backend's side. Do not point a debug build at
+the live backend: it serves production only, and your scans would count
+against real people's monthly limits.
 
 1. Let the emulator reach both servers as `127.0.0.1` and `localhost`:
 
@@ -194,16 +153,15 @@ registered in your local Zanabler with the redirect address
 
    ```json
    {
-     "FN_API_BASE_URL": "http://127.0.0.1:8001/scanner",
-     "FN_API_AUTH": "session",
-     "FN_API_ENVIRONMENT": "sandbox"
+     "FN_API_BASE_URL": "http://127.0.0.1:8001/scanner"
    }
    ```
 
    Plain http is accepted only in debug builds, and only debug builds
    register the `http://127.0.0.1:8001` link
    ([`android/app/src/debug/AndroidManifest.xml`](android/app/src/debug/AndroidManifest.xml)).
-   Use `sandbox` if the local backend's credential is a sandbox one.
+   `config/dev.example.json` holds the same settings: copy it to
+   `config/dev.json`.
 3. Install and run: `flutter run --dart-define-from-file=config/dev.json`.
 4. An http link cannot be verified, so approve it once for the debug app:
 
@@ -280,51 +238,51 @@ is a file:
 
 ```sh
 cp config/dev.example.json config/dev.json   # config/*.json is git-ignored
-# edit config/dev.json: paste the client ID and secret of a development credential
+# it points at a local backend: see "Trying it on the Android emulator"
 ```
 
 `config/dev.json` must never be committed: `.gitignore` keeps it out of git.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `FN_API_BASE_URL` | `https://fnreaderapi.com` | API or proxy base URL (a path prefix is kept) |
-| `FN_API_AUTH` | `dev-token` | `session`, `client-credentials`, `dev-token` or `none` (see above) |
-| `FN_API_CLIENT_ID` | empty | Client ID for `client-credentials`, development only |
-| `FN_API_CLIENT_SECRET` | empty | Client secret for `client-credentials`, development only |
-| `FN_API_DEV_TOKEN` | empty | Bearer token for `dev-token`, development only |
+| `FN_API_BASE_URL` | `https://fnreaderapi.com/scanner` | The FN QR Scanner backend, ending with `/scanner` (a path prefix is kept). Plain http only for `127.0.0.1` or `localhost`, in debug builds |
 | `FN_API_TIMEOUT_SECONDS` | `75` | Request timeout; values under 70 are raised to 70 |
-| `FN_ZANABLER_URL` | `https://zanabler.com` | Where the account screen sends people to manage or close their Zanabler account (`session` only) |
-| `FN_API_ENVIRONMENT` | `production` | `sandbox` or `production`: the environment this build expects (see below). Any other value is production, and is reported in debug builds. |
+| `FN_ZANABLER_URL` | `https://zanabler.com` | Where the account screen sends people to manage or close their Zanabler account |
 
 In debug builds, the start screen lists configuration problems (for example,
-an empty token or client secret).
+an address that does not end with `/scanner`, or a setting that is no longer
+used).
 
-## Sandbox and Production
+## Official and test checks
 
-FN Reader API has two environments. **Sandbox** checks invoices on the DGI's
-development SYGDEF, for testing, with 500 requests a month per application;
-**Production** checks them on the live SYGDEF. The API decides the
-environment from the credential behind the token, never from the app, and
-says which one answered in `meta.environment`.
+FN Reader API has two environments. **Production** checks invoices on the
+DGI's live SYGDEF: official results. **Sandbox** checks them on the DGI's
+development SYGDEF, for testing. The FN QR Scanner backend holds a
+credential for each, and FN Reader API decides the environment from the
+credential, never from the app.
 
-The app is built for one of them with `FN_API_ENVIRONMENT`:
+Each signed-in person chooses in their account (**Account → Checks → Test
+checks**):
 
-- **Production** (the default, for every build): results are official.
-- **Sandbox**: every screen says so (a **Sandbox** badge, and a notice that
-  results are tests, not official verifications), and results show the
-  month's sandbox requests (`meta.usage`).
+- **Off** (the default, and again after "Delete my data"): official checks.
+- **On**: test checks, after a confirmation that they are not official.
+  They have their own monthly limit (10 per person, 200 for the whole
+  service), separate from the official one.
 
-An answer from the other environment is **never shown as a result**: the app
-shows **App set up for another service** instead. So a release build can
-not present a test answer as an official verification, even if it is
-connected with a sandbox credential by mistake. An answer without
-`meta.environment` (from the API before environments) counts as production.
+The backend keeps the setting, so it follows the person to every phone, and
+reads it on every scan: a scan never says which environment to use. When
+test checks cannot be chosen (no sandbox credential on the backend), the
+switch is off and says so.
 
-To test against the sandbox, create a sandbox credential (`fnr_test_…`) in
-the developer portal, get a development token with it, and add
-`"FN_API_ENVIRONMENT": "sandbox"` to `config/dev.json`. For production,
-leave it out, or set it to `production`, with a production credential
-(`fnr_live_…`) behind your token or proxy.
+Every result is labelled by the environment that **answered**
+(`meta.environment`), not by the app's copy of the setting: a test result
+always shows **Test check: … not official verifications**, and an official
+one shows **Official check, from the DGI's registry**. An answer naming an
+unknown environment is not shown at all. While test checks are on, the
+scanner shows a **Test checks** badge and notice.
+
+`FN_API_ENVIRONMENT`, which used to choose the environment at build time, is
+no longer used: debug builds say so if it is still set.
 
 ## Run
 
@@ -440,12 +398,9 @@ flutter build apk       --dart-define-from-file=config/prod.json
 flutter build ipa       --dart-define-from-file=config/prod.json
 ```
 
-`config/prod.json` must follow a [production route](#routes-to-production-one-is-needed).
-For route 1, for example:
-
-```json
-{ "FN_API_BASE_URL": "https://your-proxy.example", "FN_API_AUTH": "none" }
-```
+Without `config/prod.json`, a build uses the live backend
+(`https://fnreaderapi.com/scanner`) and expects production answers; the
+file is only needed to change that.
 
 Release builds are signed with your key when `android/key.properties` exists
 (git-ignored), and with the debug key otherwise. See "Signing" below.
@@ -472,20 +427,18 @@ tests.
   from `pubspec.yaml`.
 
 The APK is public, because the repository is public. The workflow therefore
-**never builds a token or a credential into it**: `FN_API_DEV_TOKEN`,
-`FN_API_CLIENT_ID` and `FN_API_CLIENT_SECRET` are not used. By default a
-release signs people in with Zanabler (`FN_API_AUTH=session`) through
-`https://fnreaderapi.com/scanner`; the workflow fails if `session` is set with
-an address that is not https or does not end with `/scanner`.
+**never builds a token or a credential into it**: the app has none. A
+release signs people in with Zanabler through
+`https://fnreaderapi.com/scanner`; the workflow fails if `FN_API_BASE_URL` is
+not https or does not end with `/scanner`.
 
-**API connection.** To change the defaults, set these as repository
-*variables*, not secrets (Settings → Secrets and variables → Actions →
+**Backend address.** To change the default, set it as a repository
+*variable*, not a secret (Settings → Secrets and variables → Actions →
 Variables):
 
 | Variable | Default |
 |---|---|
 | `FN_API_BASE_URL` | `https://fnreaderapi.com/scanner` |
-| `FN_API_AUTH` | `session` |
 
 **Signing.** Without signing secrets, the APK is signed with a throwaway debug
 key. Android accepts it for testing, but Google Play doesn't, and phones won't
@@ -529,11 +482,10 @@ never lets it change after the first upload.
 
 ```
 lib/
-  main.dart                        wiring: config -> token provider -> API client -> service -> controller
+  main.dart                        wiring: config -> session -> API client -> service -> controller
   app.dart                         MaterialApp and theme
   config/api_config.dart           --dart-define settings, 70 s minimum timeout
-  auth/token_provider.dart         TokenProvider interface; static-token and no-auth versions
-  auth/client_credentials_token_provider.dart  Gets tokens with a client ID and secret (development only)
+  auth/token_provider.dart         TokenProvider interface (implemented by the session)
   api/fn_reader_api_client.dart    HTTP: URL and encoding, headers, timeout, 401, Retry-After
   models/invoice.dart              invoice resource (all details nullable; decimals as strings)
   models/api_documents.dart        collection document and JSON:API errors

@@ -16,13 +16,11 @@ Map<String, Object?> _answer(Map<String, Object?>? meta, {bool found = true}) =>
 
 VerificationOutcome _interpret(
   int status,
-  Object? json,
-  ApiEnvironment build, {
+  Object? json, {
   Duration? retryAfter,
 }) =>
     VerificationService.interpret(
       ApiResponse(statusCode: status, json: json, retryAfter: retryAfter),
-      environment: build,
     );
 
 const _sandboxUsage = {
@@ -35,11 +33,10 @@ const _sandboxUsage = {
 
 void main() {
   group('the environment that answered', () {
-    test('a sandbox build shows a sandbox answer, with its usage', () {
+    test('a sandbox answer is shown with its usage', () {
       final outcome = _interpret(
         200,
-        _answer({'environment': 'sandbox', 'usage': _sandboxUsage}),
-        ApiEnvironment.sandbox,
+        _answer({'environment': 'sandbox', 'usage': _sandboxUsage})
       );
       expect(outcome, isA<InvoiceVerified>());
       final usage = (outcome as InvoiceVerified).usage!;
@@ -49,61 +46,80 @@ void main() {
       expect(usage.periodEnd, '2026-12-31');
     });
 
-    test('a production build never shows a sandbox answer as a result', () {
+    test('every result carries the environment that answered', () {
       for (final found in [true, false]) {
-        final outcome = _interpret(
+        final sandbox = _interpret(
           200,
           _answer({'environment': 'sandbox', 'usage': _sandboxUsage},
               found: found),
-          ApiEnvironment.production,
         );
-        expect(outcome, isA<VerificationFailed>(), reason: 'found: $found');
-        final failed = outcome as VerificationFailed;
-        expect(failed.problem, TechnicalProblem.environmentMismatch);
-        expect(failed.isRetryable, isFalse);
-        expect(failed.diagnostic, contains('sandbox'));
+        final production =
+            _interpret(200, _answer({'environment': 'production'}, found: found));
+        expect(_environmentOf(sandbox), ApiEnvironment.sandbox,
+            reason: 'found: $found');
+        expect(_environmentOf(production), ApiEnvironment.production,
+            reason: 'found: $found');
       }
     });
 
-    test('a sandbox build does not show a production answer either', () {
-      final outcome = _interpret(
-        200,
-        _answer({'environment': 'production'}),
-        ApiEnvironment.sandbox,
-      );
-      expect((outcome as VerificationFailed).problem,
-          TechnicalProblem.environmentMismatch);
-    });
-
     test('an answer without an environment is production, as before', () {
-      expect(_interpret(200, verifiedDocument, ApiEnvironment.production),
-          isA<InvoiceVerified>());
-      expect(
-        (_interpret(200, verifiedDocument, ApiEnvironment.sandbox)
-                as VerificationFailed)
-            .problem,
-        TechnicalProblem.environmentMismatch,
-      );
+      expect(_environmentOf(_interpret(200, verifiedDocument)),
+          ApiEnvironment.production);
     });
 
     test('an environment that is not one is refused, never guessed', () {
       for (final value in <Object?>[
         'PRODUCTION',
+        'Sandbox',
         'staging',
         '',
         null,
         42,
         ['production'],
       ]) {
-        final outcome = _interpret(
-          200,
-          _answer({'environment': value}),
-          ApiEnvironment.production,
-        );
+        final outcome = _interpret(200, _answer({'environment': value}));
         expect(outcome, isA<VerificationFailed>(), reason: '$value');
         expect((outcome as VerificationFailed).problem,
             TechnicalProblem.environmentMismatch,
             reason: '$value');
+        expect(outcome.isRetryable, isFalse);
+      }
+    });
+
+    test('a refused QR code says which environment refused it', () {
+      final outcome = _interpret(400, {
+        'errors': [
+          {'status': '400', 'code': 'invalid-qr'},
+        ],
+        'meta': {'environment': 'sandbox'},
+      });
+      expect(_environmentOf(outcome), ApiEnvironment.sandbox);
+    });
+
+    test('the answering environment is read from meta, known names only', () {
+      expect(
+          VerificationService.answeredEnvironment({
+            'meta': {'environment': 'sandbox'}
+          }),
+          ApiEnvironment.sandbox);
+      expect(
+          VerificationService.answeredEnvironment({
+            'errors': const <Object?>[],
+            'meta': {'environment': 'production'}
+          }),
+          ApiEnvironment.production);
+      for (final json in <Object?>[
+        null,
+        'sandbox',
+        <Object?>['sandbox'],
+        {'environment': 'sandbox'},
+        {'meta': 'sandbox'},
+        {
+          'meta': {'environment': 'live'}
+        },
+      ]) {
+        expect(VerificationService.answeredEnvironment(json), isNull,
+            reason: '$json');
       }
     });
 
@@ -116,8 +132,7 @@ void main() {
       ]) {
         final outcome = _interpret(
           200,
-          _answer({'environment': 'sandbox', 'usage': usage}),
-          ApiEnvironment.sandbox,
+          _answer({'environment': 'sandbox', 'usage': usage})
         );
         expect(outcome, isA<InvoiceVerified>(), reason: '$usage');
         expect((outcome as InvoiceVerified).usage, isNull, reason: '$usage');
@@ -138,7 +153,6 @@ void main() {
             },
           ],
         },
-        ApiEnvironment.sandbox,
         retryAfter: const Duration(days: 3),
       );
       final failed = outcome as VerificationFailed;
@@ -148,7 +162,7 @@ void main() {
 
     test('429 without a code is still the rate limit', () {
       final failed =
-          _interpret(429, null, ApiEnvironment.sandbox) as VerificationFailed;
+          _interpret(429, null) as VerificationFailed;
       expect(failed.problem, TechnicalProblem.rateLimited);
       expect(failed.isRetryable, isTrue);
     });
@@ -161,7 +175,6 @@ void main() {
             {'status': '503', 'code': 'environment-unavailable'},
           ],
         },
-        ApiEnvironment.sandbox,
         retryAfter: const Duration(minutes: 5),
       );
       final unavailable = outcome as VerificationUnavailable;
@@ -175,13 +188,13 @@ void main() {
             'errors': [
               {'status': '503', 'code': 'registry-unavailable'},
             ],
-          },
-          ApiEnvironment.sandbox) as VerificationUnavailable;
+          })
+          as VerificationUnavailable;
       expect(registry.environmentUnavailable, isFalse);
     });
   });
 
-  group('the build setting', () {
+  group('the old build setting', () {
     test('only "sandbox" and "production" name an environment', () {
       expect(ApiEnvironment.parse('sandbox'), ApiEnvironment.sandbox);
       expect(ApiEnvironment.parse(' production '), ApiEnvironment.production);
@@ -190,16 +203,19 @@ void main() {
       }
     });
 
-    test('an unknown value is reported', () {
+    test('FN_API_ENVIRONMENT is reported as no longer used', () {
       final config = ApiConfig(
-        baseUrl: Uri.parse('https://fnreaderapi.com'),
-        authMode: AuthMode.none,
-        devAccessToken: '',
+        baseUrl: Uri.parse('https://fnreaderapi.com/scanner'),
         requestTimeout: ApiConfig.minimumTimeout,
-        rawEnvironment: 'staging',
+        retiredSettings: const ['FN_API_ENVIRONMENT'],
       );
-      expect(config.environment, ApiEnvironment.production);
-      expect(config.problems.join(), contains('FN_API_ENVIRONMENT'));
+      expect(config.problems.join(), contains('FN_API_ENVIRONMENT is no longer used'));
     });
   });
 }
+
+ApiEnvironment? _environmentOf(VerificationOutcome outcome) => switch (outcome) {
+      InvoiceVerified(:final environment) => environment,
+      InvoiceNotVerified(:final environment) => environment,
+      _ => null,
+    };

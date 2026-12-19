@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fn_qr_scanner/api/fn_reader_api_client.dart';
 import 'package:fn_qr_scanner/auth/scanner_session.dart';
 import 'package:fn_qr_scanner/auth/secret_store.dart';
+import 'package:fn_qr_scanner/config/api_config.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -21,13 +22,15 @@ http.Response _json(int status, Object body) => http.Response(
     );
 
 Map<String, Object?> _tokens(String access, String refresh,
-        {String name = 'Ada Lovelace', int expiresIn = 900}) =>
+        {String name = 'Ada Lovelace',
+        int expiresIn = 900,
+        Map<String, Object?> user = const {}}) =>
     {
       'access_token': access,
       'token_type': 'Bearer',
       'expires_in': expiresIn,
       'refresh_token': refresh,
-      'user': {'name': name},
+      'user': {'name': name, ...user},
     };
 
 /// Records requests and answers them with [handler].
@@ -88,6 +91,8 @@ void main() {
         ScannerSession.refreshTokenKey: _refresh1,
         ScannerSession.baseKey: _base,
         ScannerSession.nameKey: 'Ada Lovelace',
+        ScannerSession.environmentKey: 'production',
+        ScannerSession.sandboxAvailableKey: '0',
       });
       expect(session.state, isA<SignedIn>());
       expect((session.state as SignedIn).name, 'Ada Lovelace');
@@ -409,6 +414,140 @@ void main() {
       expect(backend.requests.last.headers['Authorization'], 'Bearer access-2');
     });
   });
+  group('official or test checks', () {
+    ApiEnvironment? environmentOf(ScannerSession s) =>
+        (s.state as SignedIn?)?.environment;
+
+    test('the setting comes with the tokens and is kept for the next start',
+        () async {
+      final backend = _Backend((_) => _json(
+          200,
+          _tokens('access-1', _refresh1,
+              user: {'environment': 'sandbox', 'sandbox_available': true})));
+      final store = MemorySecretStore();
+      final session = _session(backend, store: store);
+      await session.exchange(_code, device: 'Android phone');
+      expect(environmentOf(session), ApiEnvironment.sandbox);
+      expect((session.state as SignedIn).sandboxAvailable, isTrue);
+
+      final restarted = _session(backend, store: store);
+      await restarted.restore();
+      expect(environmentOf(restarted), ApiEnvironment.sandbox);
+      expect((restarted.state as SignedIn).sandboxAvailable, isTrue);
+    });
+
+    test('a missing or unknown setting is official checks', () async {
+      for (final user in <Map<String, Object?>>[
+        {},
+        {'environment': 'live'},
+        {'environment': 'Sandbox'},
+        {'environment': 1},
+        {'sandbox_available': 'yes'},
+      ]) {
+        final backend =
+            _Backend((_) => _json(200, _tokens('access-1', _refresh1, user: user)));
+        final session = _session(backend);
+        await session.exchange(_code, device: 'Android phone');
+        expect(environmentOf(session), ApiEnvironment.production,
+            reason: '$user');
+        expect((session.state as SignedIn).sandboxAvailable, isFalse,
+            reason: '$user');
+      }
+    });
+
+    test('choosing test checks: one PUT with the token, the answer kept',
+        () async {
+      final backend = _Backend((request) => request.method == 'PUT'
+          ? _json(200, {'environment': 'sandbox', 'sandbox_available': true})
+          : _json(200,
+              _tokens('access-1', _refresh1, user: {'sandbox_available': true})));
+      final store = MemorySecretStore();
+      final session = _session(backend, store: store);
+      await session.exchange(_code, device: 'Android phone');
+
+      expect(await session.chooseEnvironment(ApiEnvironment.sandbox),
+          EnvironmentChoice.changed);
+      final put = backend.requests.last;
+      expect(put.method, 'PUT');
+      expect(put.url.toString(), '$_base/api/me/environment');
+      expect(put.headers['Authorization'], 'Bearer access-1');
+      expect(jsonDecode(put.body), {'environment': 'sandbox'});
+      expect(environmentOf(session), ApiEnvironment.sandbox);
+      expect(store.values[ScannerSession.environmentKey], 'sandbox');
+    });
+
+    test('409: test checks unavailable, nothing changed', () async {
+      final backend = _Backend((request) => request.method == 'PUT'
+          ? _json(409, {
+              'errors': [
+                {'status': '409', 'code': 'environment-unavailable'}
+              ]
+            })
+          : _json(200,
+              _tokens('access-1', _refresh1, user: {'sandbox_available': true})));
+      final session = _session(backend);
+      await session.exchange(_code, device: 'Android phone');
+      expect(await session.chooseEnvironment(ApiEnvironment.sandbox),
+          EnvironmentChoice.unavailable);
+      expect(environmentOf(session), ApiEnvironment.production);
+      expect((session.state as SignedIn).sandboxAvailable, isFalse);
+    });
+
+    test('no answer, an error or a strange answer: failed, nothing changed',
+        () async {
+      for (final answer in <FutureOr<http.Response> Function()>[
+        () => throw const SocketException('offline'),
+        () => _json(500, {}),
+        () => _json(422, {}),
+        () => _json(200, {'environment': 'live'}),
+        () => _json(200, ['sandbox']),
+        () => http.Response('not json', 200),
+      ]) {
+        final backend = _Backend((request) => request.method == 'PUT'
+            ? answer()
+            : _json(200, _tokens('access-1', _refresh1)));
+        final session = _session(backend);
+        await session.exchange(_code, device: 'Android phone');
+        expect(await session.chooseEnvironment(ApiEnvironment.sandbox),
+            EnvironmentChoice.failed);
+        expect(environmentOf(session), ApiEnvironment.production);
+      }
+    });
+
+    test('an answer naming the other environment is not taken as done',
+        () async {
+      final backend = _Backend((request) => request.method == 'PUT'
+          ? _json(200, {'environment': 'production', 'sandbox_available': true})
+          : _json(200, _tokens('access-1', _refresh1)));
+      final session = _session(backend);
+      await session.exchange(_code, device: 'Android phone');
+      expect(await session.chooseEnvironment(ApiEnvironment.sandbox),
+          EnvironmentChoice.failed);
+      // The copy follows what the backend says the setting is.
+      expect(environmentOf(session), ApiEnvironment.production);
+    });
+
+    test('signed out: nothing is sent', () async {
+      final backend = _Backend((_) => _json(200, {}));
+      final session = _session(backend);
+      expect(await session.chooseEnvironment(ApiEnvironment.sandbox),
+          EnvironmentChoice.failed);
+      expect(backend.requests, isEmpty);
+    });
+
+    test('signing out forgets the setting', () async {
+      final backend = _Backend((request) => request.method == 'DELETE'
+          ? http.Response('', 204)
+          : _json(200, _tokens('access-1', _refresh1, user: {'environment': 'sandbox'})));
+      final store = MemorySecretStore();
+      final session = _session(backend, store: store);
+      await session.exchange(_code, device: 'Android phone');
+      await session.accessToken();
+      await session.signOut();
+      expect(store.values, isEmpty);
+    });
+  });
+
 }
 
 class _Broken implements SecretStore {

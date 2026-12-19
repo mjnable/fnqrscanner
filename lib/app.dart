@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'auth/scanner_session.dart';
 import 'auth/sign_in_platform.dart';
-import 'config/api_config.dart';
 import 'invoice_document/invoice_sharer.dart';
 import 'state/sign_in_controller.dart';
 import 'state/verification_controller.dart';
@@ -14,7 +13,7 @@ import 'ui/strings.dart';
 /// The brand colour: a deep blue.
 const Color brandColor = Color(0xFF0B4F9C);
 
-/// What a signed-in build ([AuthMode.session]) needs.
+/// What signing in needs: the session, the sign-in flow and the phone.
 class SessionParts {
   const SessionParts({
     required this.session,
@@ -35,7 +34,6 @@ class FnInvoiceVerifierApp extends StatelessWidget {
     required this.controller,
     this.sharer = const PdfInvoiceSharer(),
     this.configProblems = const [],
-    this.environment = ApiEnvironment.production,
     this.session,
   });
 
@@ -44,7 +42,6 @@ class FnInvoiceVerifierApp extends StatelessWidget {
   /// Shares a verified invoice as a PDF (replaced in tests).
   final InvoiceSharer sharer;
   final List<String> configProblems;
-  final ApiEnvironment environment;
 
   /// Set in signed-in builds: the app then starts on the sign-in screen
   /// until someone is signed in.
@@ -70,14 +67,12 @@ class FnInvoiceVerifierApp extends StatelessWidget {
               controller: controller,
               sharer: sharer,
               configProblems: configProblems,
-              environment: environment,
             )
           : _SessionGate(
               parts: session,
               controller: controller,
               sharer: sharer,
               configProblems: configProblems,
-              environment: environment,
             ),
     );
   }
@@ -92,14 +87,12 @@ class _SessionGate extends StatefulWidget {
     required this.controller,
     required this.sharer,
     required this.configProblems,
-    required this.environment,
   });
 
   final SessionParts parts;
   final VerificationController controller;
   final InvoiceSharer sharer;
   final List<String> configProblems;
-  final ApiEnvironment environment;
 
   @override
   State<_SessionGate> createState() => _SessionGateState();
@@ -123,11 +116,11 @@ class _SessionGateState extends State<_SessionGate> {
 
   void _changed() {
     final signedIn = widget.parts.session.state is SignedIn;
-    if (signedIn == _signedIn) return;
-    if (!signedIn) {
+    if (signedIn != _signedIn && !signedIn) {
       widget.controller.reset();
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
+    // Also when the setting changed: the scanner shows it.
     setState(() => _signedIn = signedIn);
   }
 
@@ -145,11 +138,11 @@ class _SessionGateState extends State<_SessionGate> {
   Widget build(BuildContext context) {
     final state = widget.parts.session.state;
     return switch (state) {
-      SignedIn() => HomeScreen(
+      SignedIn(:final environment) => HomeScreen(
           controller: widget.controller,
           sharer: widget.sharer,
           configProblems: widget.configProblems,
-          environment: widget.environment,
+          environment: environment,
           onOpenAccount: _openAccount,
         ),
       SignedOut(:final reason) => SignInScreen(

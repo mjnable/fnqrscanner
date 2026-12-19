@@ -41,7 +41,8 @@ class ResultView extends StatelessWidget {
   /// Shares a verified invoice as a PDF.
   final InvoiceSharer sharer;
 
-  /// The build's environment: a sandbox build says its results are tests.
+  /// The account's setting, for answers that do not say which environment
+  /// answered (refusals before any check).
   final ApiEnvironment environment;
   final VerificationController controller;
   final VoidCallback onScanAnother;
@@ -54,7 +55,14 @@ class ResultView extends StatelessWidget {
       Theme.of(context),
       S.nextMonthStart((now ?? DateTime.now)()),
     );
-    final sandbox = environment == ApiEnvironment.sandbox;
+    // A result is labelled by the environment that answered it, never by the
+    // setting alone: a test answer is always marked as one.
+    final answered = switch (outcome) {
+      InvoiceVerified(:final environment) => environment,
+      InvoiceNotVerified(:final environment) => environment,
+      _ => null,
+    };
+    final sandbox = (answered ?? environment) == ApiEnvironment.sandbox;
     final usage = switch (outcome) {
       InvoiceVerified(:final usage) => usage,
       InvoiceNotVerified(:final usage) => usage,
@@ -69,6 +77,8 @@ class ResultView extends StatelessWidget {
           const SizedBox(height: 12),
         ],
         _ResultBanner(look: look),
+        if (answered == ApiEnvironment.production && personalUsage)
+          const _OfficialLine(),
         if ((sandbox || personalUsage) && usage != null)
           _UsageLine(usage: usage, personal: personalUsage),
         if (outcome is InvoiceNotVerified && outcome.registryMessage != null)
@@ -272,8 +282,8 @@ class _ResultBanner extends StatelessWidget {
   }
 }
 
-/// Says, in words, that a sandbox build's results are tests: shown on every
-/// screen of such a build, never in a production one.
+/// Says, in words, that results are tests: shown on every screen while test
+/// checks are chosen, and on every test result.
 class SandboxNotice extends StatelessWidget {
   const SandboxNotice({super.key});
 
@@ -296,6 +306,30 @@ class SandboxNotice extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Says, in words, that a result is an official check.
+class _OfficialLine extends StatelessWidget {
+  const _OfficialLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.verified_outlined,
+              size: 18, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(S.officialCheck, style: theme.textTheme.bodyMedium),
+          ),
+        ],
       ),
     );
   }

@@ -1,9 +1,5 @@
 {
-  "FN_API_BASE_URL": "https://fnreaderapi.com",
-  "FN_API_AUTH": "client-credentials",
-  "FN_API_CLIENT_ID": "paste-the-client-id-here",
-  "FN_API_CLIENT_SECRET": "paste-the-client-secret-here",
-  "FN_API_TIMEOUT_SECONDS": "75",
-  "FN_API_ENVIRONMENT": "production",
-  "FN_ZANABLER_URL": "https://zanabler.com"
+    "FN_API_BASE_URL": "http://127.0.0.1:8001/scanner",
+    "FN_API_TIMEOUT_SECONDS": "75",
+    "FN_ZANABLER_URL": "https://zanabler.com"
 }
