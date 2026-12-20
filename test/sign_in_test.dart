@@ -10,6 +10,7 @@ import 'package:fn_qr_scanner/auth/sign_in_platform.dart';
 import 'package:fn_qr_scanner/state/sign_in_controller.dart';
 import 'package:fn_qr_scanner/state/verification_controller.dart';
 import 'package:fn_qr_scanner/ui/strings.dart';
+import 'package:fn_qr_scanner/ui/zanabler_logo.dart';
 import 'package:fn_qr_scanner/verification/verification_outcome.dart';
 import 'package:fn_qr_scanner/verification/verification_service.dart';
 import 'package:http/http.dart' as http;
@@ -83,7 +84,8 @@ class _Backend {
 /// setting route answering with what was asked.
 http.Response Function(http.Request) _withSetting(Map<String, Object?> user) =>
     (request) {
-      if (request.url.path.endsWith('/api/session') && request.method == 'POST') {
+      if (request.url.path.endsWith('/api/session') &&
+          request.method == 'POST') {
         return http.Response(
             jsonEncode({
               'access_token': 'access-1',
@@ -103,7 +105,8 @@ http.Response Function(http.Request) _withSetting(Map<String, Object?> user) =>
     };
 
 class _Parts {
-  _Parts({DateTime Function()? now, bool opens = true, MemorySecretStore? store})
+  _Parts(
+      {DateTime Function()? now, bool opens = true, MemorySecretStore? store})
       : store = store ?? MemorySecretStore(),
         platform = _FakePlatform(opens: opens) {
     session = ScannerSession(
@@ -155,7 +158,8 @@ void main() {
           {'code': _code, 'device': 'Test phone'});
     });
 
-    test("a link nobody asked for is ignored: no sign-in into someone else's "
+    test(
+        "a link nobody asked for is ignored: no sign-in into someone else's "
         'account', () async {
       final parts = _Parts();
       await parts.link(_link);
@@ -243,8 +247,8 @@ void main() {
 
     test('a refused code says to sign in again', () async {
       final parts = _Parts();
-      parts.backend.answer = (_) =>
-          http.Response(jsonEncode({'error': 'invalid_grant'}), 400);
+      parts.backend.answer =
+          (_) => http.Response(jsonEncode({'error': 'invalid_grant'}), 400);
       await parts.controller.start();
       await parts.link(_link);
       expect((parts.controller.state as SignInIdle).problem,
@@ -289,6 +293,13 @@ void main() {
       final parts = await pumpApp(tester);
       expect(find.text(S.signIn), findsOneWidget);
       expect(find.text(S.scanInvoice), findsNothing);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(FilledButton, S.signIn),
+          matching: find.byType(ZanablerLogo),
+        ),
+        findsOneWidget,
+      );
 
       await tester.runAsync(() async {
         await tester.tap(find.text(S.createAccount));
@@ -333,7 +344,8 @@ void main() {
       expect(find.text(S.deleteTitle), findsOneWidget);
       await tester.tap(find.text(S.cancel));
       await tester.pumpAndSettle();
-      expect(parts.backend.requests.where((r) => r.method == 'DELETE'), isEmpty);
+      expect(
+          parts.backend.requests.where((r) => r.method == 'DELETE'), isEmpty);
       expect(parts.session.state, isA<SignedIn>());
     });
 
@@ -368,8 +380,8 @@ void main() {
 
     testWidgets('test checks are asked for first; cancelling sends nothing',
         (tester) async {
-      final parts =
-          await pumpApp(tester, signedIn: true, user: {'sandbox_available': true});
+      final parts = await pumpApp(tester,
+          signedIn: true, user: {'sandbox_available': true});
       await tester.tap(find.byTooltip(S.account));
       await tester.pumpAndSettle();
       expect(find.text(S.testChecksOff), findsOneWidget);
@@ -384,8 +396,8 @@ void main() {
 
     testWidgets('choosing test checks marks the scanner and every result',
         (tester) async {
-      final parts =
-          await pumpApp(tester, signedIn: true, user: {'sandbox_available': true});
+      final parts = await pumpApp(tester,
+          signedIn: true, user: {'sandbox_available': true});
       await tester.tap(find.byTooltip(S.account));
       await tester.pumpAndSettle();
       await tester.tap(find.text(S.testChecksSwitch));
@@ -432,8 +444,8 @@ void main() {
     });
 
     testWidgets('a failed change says so and changes nothing', (tester) async {
-      final parts =
-          await pumpApp(tester, signedIn: true, user: {'sandbox_available': true});
+      final parts = await pumpApp(tester,
+          signedIn: true, user: {'sandbox_available': true});
       parts.backend.answer = (request) => request.method == 'PUT'
           ? http.Response('', 500)
           : http.Response('', 204);
@@ -455,8 +467,8 @@ void main() {
         ScannerSession.baseKey: _base,
         ScannerSession.nameKey: 'Ada',
       }));
-      parts.backend.answer = (request) =>
-          request.url.path.endsWith('/api/session/refresh')
+      parts.backend.answer =
+          (request) => request.url.path.endsWith('/api/session/refresh')
               ? http.Response(
                   jsonEncode({
                     'access_token': 'access-2',
@@ -481,7 +493,8 @@ void main() {
       await tester.tap(find.byTooltip(S.account));
       await tester.runAsync(_settle);
       await tester.pumpAndSettle();
-      expect(parts.backend.requests.single.url.path, '/scanner/api/session/refresh');
+      expect(parts.backend.requests.single.url.path,
+          '/scanner/api/session/refresh');
       expect(find.text(S.testChecksOff), findsOneWidget);
       expect(
           tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,

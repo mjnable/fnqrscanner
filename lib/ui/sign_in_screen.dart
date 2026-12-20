@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/scanner_session.dart';
 import '../state/sign_in_controller.dart';
 import 'strings.dart';
+import 'zanabler_logo.dart';
 
 /// Shown while nobody is signed in: "Sign in with Zanabler" opens the system
 /// browser; the app comes back through its verified link.
@@ -75,7 +76,7 @@ class SignInScreen extends StatelessWidget {
                   SignInIdle() => [
                       FilledButton.icon(
                         onPressed: () => unawaited(controller.start()),
-                        icon: const Icon(Icons.login),
+                        icon: const _ZanablerBadge(),
                         label: const Text(S.signIn),
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(64),
@@ -129,6 +130,26 @@ class SignInScreen extends StatelessWidget {
         SignedOutReason.deleted => S.signedOutDeleted,
         SignedOutReason.none || SignedOutReason.signedOut => null,
       };
+}
+
+/// The Zanabler mark on a white badge, so its light blues stay visible on the
+/// button's colour.
+class _ZanablerBadge extends StatelessWidget {
+  const _ZanablerBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const ZanablerLogo(height: 24),
+    );
+  }
 }
 
 class _Progress extends StatelessWidget {
