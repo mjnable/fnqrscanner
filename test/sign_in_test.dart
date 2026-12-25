@@ -301,13 +301,9 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.runAsync(() async {
-        await tester.tap(find.text(S.createAccount));
-        await _settle();
-      });
-      await tester.pump();
-      expect(parts.platform.opened.single.queryParameters['create'], '1');
-      expect(find.text(S.signInWaiting), findsOneWidget);
+      // One way in: Zanabler's sign-in page offers to create an account.
+      expect(find.byType(TextButton), findsNothing);
+      expect(parts.platform.opened, isEmpty);
     });
 
     testWidgets('signing in opens the scanner, with the account button',

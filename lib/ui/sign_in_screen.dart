@@ -8,7 +8,8 @@ import 'strings.dart';
 import 'zanabler_logo.dart';
 
 /// Shown while nobody is signed in: "Sign in with Zanabler" opens the system
-/// browser; the app comes back through its verified link.
+/// browser; the app comes back through its verified link. There is no separate
+/// sign-up button: Zanabler's sign-in page offers to create an account.
 class SignInScreen extends StatelessWidget {
   const SignInScreen({
     super.key,
@@ -82,15 +83,6 @@ class SignInScreen extends StatelessWidget {
                           minimumSize: const Size.fromHeight(64),
                           textStyle: theme.textTheme.titleLarge,
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextButton(
-                        onPressed: () =>
-                            unawaited(controller.start(create: true)),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        child: const Text(S.createAccount),
                       ),
                     ],
                   SignInWaiting() => [
