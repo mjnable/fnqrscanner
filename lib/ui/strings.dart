@@ -146,7 +146,6 @@ abstract final class S {
       'FN QR Scanner uses your Zanabler account. You can sign in to Zanabler '
       'with Google.';
   static const signIn = 'Sign in with Zanabler';
-  static const createAccount = 'No account yet? Create one on Zanabler';
   static const signInWaiting = 'Finish signing in in the browser…';
   static const signInExchanging = 'Signing you in…';
   static const signInNoBrowser =
